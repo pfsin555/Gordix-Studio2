@@ -165,4 +165,3 @@ export function gcode(plan){
   lines.push(`${m.rapid?'G0':'G1'} X${f(m.to.x)} Y${f(m.to.y)} Z${f(m.to.z)}${m.rapid?'':` F${f(m.feed)}`}`);
  }lines.push('M5','M2');return lines.join('\n')+'\n';
 }
-

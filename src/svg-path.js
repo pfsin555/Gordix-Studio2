@@ -153,5 +153,3 @@ export function flattenSVGPath(d, spacing) {
             // 過濾長度為 0 的退化子路徑
             return result.filter(sp => sp.some(pt => pt.x !== sp[0].x || pt.y !== sp[0].y));
         }
-
-
