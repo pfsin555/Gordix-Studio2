@@ -9,6 +9,7 @@ export class Preview {
   this.group=new T.Group();this.scene.add(this.group);new ResizeObserver(()=>this.resize()).observe(container);this.resize();
  }
  clear(){for(const o of [...this.group.children]){this.group.remove(o);o.geometry?.dispose();if(Array.isArray(o.material))o.material.forEach(m=>m.dispose());else o.material?.dispose();}this.paths=null;}
+ setTheme(theme){this.scene.background.set(theme==='dark'?'#111a25':'#e5ebf1');this.render();}
  show(plan,sim){
   this.clear();const T=this.T,{width:w,height:h,thickness:t}=plan.stock,{nx,ny,dx,dy,heights:z}=sim;
   const vertices=[],colors=[],indices=[],bottom=-t;

@@ -7,7 +7,7 @@
 | Gordix-studio | `58846eef487481efafca06a256fd5c6f7db6e867` | 檢視 CNC.html、vc.html、Gcodetrans.html 與其匯入／路徑／輸出。抽離 vc.html 的 Delaunay/Voronoi 中軸線實作、CNC.html 的 SVG 曲線展開；共用新路徑與輸出管線。 |
 | cubiio3_test | `37388ae347f7cbe05ea1d3c0b1b7a5624105d415` | 檢視多物件畫布、位置尺寸旋轉、文字本機字型、SVG 清理與影像匯入。採用中心座標的物件變換模型與 SVG 清理邏輯，重整為 CNC 物件及工序。沒有將裝置連線、韌體維護或雷射傳送混入 CNC。 |
 
-原專案是大型 HTML 內嵌腳本。新版為獨立入口與可測試模組，沒有以 iframe 拼接兩套工具。
+開發原始碼保留可測試模組；scripts/build.mjs 將它們及 Three.js、Clipper、樣式與完整授權封裝為單一 index.html。背景引擎以 Blob Worker 啟動，不需模組下載、Node.js 或本機伺服器。使用者只需一個 HTML，沒有以 iframe 拼接兩套工具。
 
 ## 路徑調整
 
@@ -30,6 +30,11 @@
 
 | 檔案 | 職責 |
 | --- | --- |
+| src/workspace.html | 單頁介面樣板，四步驟配置 |
+| src/config.js / src/project.js | 刀具庫、GORDIX 固定參數、.gx 及舊專案遷移 |
+| src/transforms.js | 移動、旋轉、對邊錨定縮放與 Shift 比例／角度約束 |
+| src/i18n.js | 中英日介面、提示、錯誤與使用說明 |
+| scripts/build.mjs / src/worker-client.js | 零依賴單檔封裝與內嵌 Blob Worker |
 | src/app.js | 專案、物件操作、存取、復原、背景工作、匯出控制 |
 | src/importers.js | 安全 SVG、多圖匯入、文字／點陣輪廓、世界座標 |
 | src/svg-path.js | 原專案 SVG 路徑曲線展開 |
@@ -41,4 +46,4 @@
 
 ## 尚未宣稱支援
 
-不宣稱與商業 VCarve 或 Kiri:Moto 等效，也未進行實機切削驗證。仍可擴充：獨立平底刀清除＋V 刀精修、刀具資料庫、切割連接橋、進刀斜坡、餘料加工、非尖錐刀具、分刀輸出及控制器專用 postprocessor。現階段槽加工是幾何往復／等距清除，並非恆負載策略。
+不宣稱與商業 VCarve 或 Kiri:Moto 等效，也未進行實機切削驗證。仍可擴充：獨立平底刀清除＋V 刀精修、切割連接橋、進刀斜坡、餘料加工、非尖錐刀具、分刀輸出及控制器專用 postprocessor。現階段槽加工是幾何往復／等距清除，並非恆負載策略。

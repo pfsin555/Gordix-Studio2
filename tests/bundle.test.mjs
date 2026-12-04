@@ -1,0 +1,16 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import {build} from '../scripts/build.mjs';
+const output=build();
+test('standalone HTML contains all runtime code, styles and help without external imports',()=>{
+ assert(!/<script\b[^>]*\bsrc=/.test(output.html));assert(!/<link\b[^>]*rel="stylesheet"/.test(output.html));assert(!/href="docs\//.test(output.html));
+ const scripts=[...output.html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>m[1]);assert.equal(scripts.length,2);
+ for(const source of scripts)new vm.Script(source);assert(output.html.includes('id="helpDialog"'));assert(output.html.includes('__GORDIX_WORKER_SOURCE__'));
+ assert(!/^\s*(?:import|export)\s/m.test(output.worker));
+});
+test('embedded classic worker computes toolpaths and removal with no module fetches',()=>{
+ let response;const context=vm.createContext({navigator:{userAgent:'test'},postMessage:value=>response=value,console});context.self=context;
+ vm.runInContext(output.worker,context,{timeout:10000});context.input={id:9,project:{stock:{width:100,height:100,thickness:10},items:[{id:'p',name:'Wide V',paths:[{closed:true,points:[{x:20,y:20},{x:80,y:20},{x:80,y:80},{x:20,y:80}]}],config:{mode:'vcarve',diameter:6,depth:2,stepdown:3,feed:1200,stepover:25,tolerance:0.15,angle:90,strategy:'offset',safeZ:90,plunge:999,spindle:24000}}]}};
+ vm.runInContext('self.onmessage({data:input})',context,{timeout:20000});assert(!response.error,response.error);assert.equal(response.id,9);assert(response.plan.moves.length>0);assert(response.simulation.heights.some(z=>z<0));assert(response.plan.operations.every(op=>op.config.safeZ===2&&op.config.plunge===250&&!('spindle' in op.config)));
+});
