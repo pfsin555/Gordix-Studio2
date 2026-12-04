@@ -1,40 +1,44 @@
-export class Preview {
- constructor(container){
-  const T=window.THREE;if(!T)throw Error('3D 函式庫未載入。');this.T=T;this.container=container;
-  this.scene=new T.Scene();this.scene.background=new T.Color('#111a25');
-  this.camera=new T.PerspectiveCamera(40,1,0.1,15000);this.camera.up.set(0,0,1);
+import {envelopeIndex,heightAt} from './material.js';
+export class Preview{
+ constructor(container){const T=window.THREE;if(!T)throw Error('3D 函式庫未載入。');this.T=T;this.container=container;
+  this.scene=new T.Scene();this.scene.background=new T.Color('#111a25');this.camera=new T.PerspectiveCamera(40,1,0.1,20000);this.camera.up.set(0,0,1);
   this.renderer=new T.WebGLRenderer({antialias:true});this.renderer.setPixelRatio(Math.min(devicePixelRatio,2));container.append(this.renderer.domElement);
   this.controls=new T.OrbitControls(this.camera,this.renderer.domElement);this.controls.addEventListener('change',()=>this.render());
-  this.scene.add(new T.HemisphereLight(0xeaf4ff,0x4b3a25,1.1));const light=new T.DirectionalLight(0xffffff,0.8);light.position.set(80,-100,250);this.scene.add(light);
+  this.scene.add(new T.HemisphereLight(0xffffff,0x5c4631,0.9));const light=new T.DirectionalLight(0xffffff,0.65);light.position.set(100,-200,500);this.scene.add(light);
   this.group=new T.Group();this.scene.add(this.group);new ResizeObserver(()=>this.resize()).observe(container);this.resize();
  }
- clear(){for(const o of [...this.group.children]){this.group.remove(o);o.geometry?.dispose();if(Array.isArray(o.material))o.material.forEach(m=>m.dispose());else o.material?.dispose();}this.paths=null;}
+ clear(){this.group.traverse(o=>{o.geometry?.dispose();if(Array.isArray(o.material))o.material.forEach(m=>m.dispose());else o.material?.dispose();});this.group.clear();this.paths=null;this.model=null;}
  setTheme(theme){this.scene.background.set(theme==='dark'?'#111a25':'#e5ebf1');this.render();}
- show(plan,sim){
-  this.clear();const T=this.T,{width:w,height:h,thickness:t}=plan.stock,{nx,ny,dx,dy,heights:z}=sim;
-  const vertices=[],colors=[],indices=[],bottom=-t;
-  for(let y=0;y<=ny;y++)for(let x=0;x<=nx;x++){
-   const height=z[y*(nx+1)+x];vertices.push(x*dx,y*dy,height);const a=Math.min(1,-height/Math.max(t,0.001));colors.push(0.71-a*0.12,0.52-a*0.17,0.32-a*0.12);
+ setVisibility(model,paths){if(this.model)this.model.visible=model;if(this.paths)this.paths.visible=paths;this.render();}
+ show(plan,simulation){
+  this.clear();const T=this.T,{width:w,height:h,thickness:t}=plan.stock,sim=simulation,beige=[],brown=[],walls=[],bottom=-t;
+  const tri=(out,a,b,c)=>out.push(a.x,a.y,a.z,b.x,b.y,b.z,c.x,c.y,c.z);
+  function faces(shape,callback){const points=[shape.outer,...shape.holes].flat(),outer=shape.outer.map(p=>new T.Vector2(p.x,p.y)),holes=shape.holes.map(L=>L.map(p=>new T.Vector2(p.x,p.y)));
+   for(const face of T.ShapeUtils.triangulateShape(outer,holes))callback(points[face[0]],points[face[1]],points[face[2]]);
   }
-  const topCount=vertices.length/3;
-  for(let y=0;y<=ny;y++)for(let x=0;x<=nx;x++){vertices.push(x*dx,y*dy,bottom);colors.push(0.36,0.25,0.15);}
-  for(let y=0;y<ny;y++)for(let x=0;x<nx;x++){
-   const a=y*(nx+1)+x,b=a+1,c=a+nx+1,d=c+1;
-   if(z[a]>bottom+0.001||z[b]>bottom+0.001||z[d]>bottom+0.001){indices.push(a,b,d,a+topCount,d+topCount,b+topCount);}
-   if(z[a]>bottom+0.001||z[d]>bottom+0.001||z[c]>bottom+0.001){indices.push(a,d,c,a+topCount,c+topCount,d+topCount);}
+  for(const shape of sim.stockFaces)faces(shape,(a,b,c)=>tri(beige,{...a,z:0},{...b,z:0},{...c,z:0}));
+  const index=envelopeIndex(sim.cuts||[]);let triangles=0;
+  for(const surface of sim.surfaces){
+   function refine(a,b,c,depth=0){if([a,b,c].every(p=>p.z<=bottom+1e-6))return;
+    const p={x:(a.x+b.x+c.x)/3,y:(a.y+b.y+c.y)/3},z=Math.max(-surface.hi,Math.min(-surface.lo,heightAt(index,p.x,p.y,bottom)));
+    if(sim.curved&&depth<5&&triangles<180000&&Math.abs(z-(a.z+b.z+c.z)/3)>0.02){p.z=z;refine(a,b,p,depth+1);refine(b,c,p,depth+1);refine(c,a,p,depth+1);return;}
+    tri(brown,a,b,c);triangles++;
+   }faces(surface,refine);
   }
-  const wall=(a,b)=>indices.push(a,a+topCount,b,b,a+topCount,b+topCount);
-  for(let x=0;x<nx;x++){wall(x+1,x);wall(ny*(nx+1)+x,ny*(nx+1)+x+1);}
-  for(let y=0;y<ny;y++){wall(y*(nx+1),(y+1)*(nx+1));wall((y+1)*(nx+1)+nx,y*(nx+1)+nx);}
-  const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(vertices,3));geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));geo.setIndex(indices);geo.computeVertexNormals();
-  const mesh=new T.Mesh(geo,new T.MeshStandardMaterial({vertexColors:true,roughness:0.88,side:T.DoubleSide}));this.group.add(mesh);
-  const cut=[],rapid=[];for(const m of plan.moves){const out=m.rapid?rapid:cut;out.push(m.from.x,m.from.y,m.from.z+0.06,m.to.x,m.to.y,m.to.z+0.06);}
-  this.paths=new T.Group();for(const [p,color,opacity] of [[cut,0x65e1cb,0.85],[rapid,0xeeb66e,0.24]]){const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));this.paths.add(new T.LineSegments(g,new T.LineBasicMaterial({color,transparent:true,opacity})));}this.group.add(this.paths);
-  this.paths.visible=document.querySelector('#showPaths').checked;
-  this.stock=plan.stock;this.home();
+  for(const wall of sim.walls){const {a,b,za,zb}=wall,A={...a,z:Math.min(0,za.top)},B={...b,z:Math.min(0,zb.top)},C={...b,z:zb.bottom},D={...a,z:za.bottom};tri(walls,A,B,C);tri(walls,A,C,D);}
+  for(const shape of sim.bottomFaces)faces(shape,(a,b,c)=>tri(beige,{...c,z:bottom},{...b,z:bottom},{...a,z:bottom}));
+  const corners=[{x:-w/2,y:-h/2},{x:w/2,y:-h/2},{x:w/2,y:h/2},{x:-w/2,y:h/2}];for(let i=0;i<4;i++){const a=corners[i],b=corners[(i+1)%4];tri(beige,{...a,z:0},{...a,z:bottom},{...b,z:bottom});tri(beige,{...a,z:0},{...b,z:bottom},{...b,z:0});}
+  this.model=new T.Group();this.group.add(this.model);
+  const mesh=(positions,color,smooth=false)=>{if(!positions.length)return;const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));geometry.computeVertexNormals();
+   if(smooth){const normals=geometry.attributes.normal.array,map=new Map();for(let i=0;i<positions.length;i+=3){const key=positions.slice(i,i+3).map(v=>Math.round(v*10000)).join(',');let n=map.get(key);if(!n){n=[0,0,0,[]];map.set(key,n);}n[0]+=normals[i];n[1]+=normals[i+1];n[2]+=normals[i+2];n[3].push(i);}for(const n of map.values()){const length=Math.hypot(n[0],n[1],n[2])||1;for(const i of n[3]){normals[i]=n[0]/length;normals[i+1]=n[1]/length;normals[i+2]=n[2]/length;}}}
+   this.model.add(new T.Mesh(geometry,new T.MeshStandardMaterial({color,roughness:0.85,side:T.DoubleSide})));
+  };mesh(beige,0xd8c3a1);mesh(brown,0x67452c,sim.curved);mesh(walls,0x67452c);
+  const points=[];for(const m of plan.moves)points.push(m.from.x,m.from.y,m.from.z,m.to.x,m.to.y,m.to.z);
+  const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.Float32BufferAttribute(points,3));this.paths=new T.LineSegments(geometry,new T.LineBasicMaterial({color:0x22c55e,depthTest:false,transparent:true,opacity:0.9}));this.paths.renderOrder=10;this.group.add(this.paths);
+  this.stock=plan.stock;this.setVisibility(document.querySelector('#showModel')?.checked!==false,!!document.querySelector('#showPaths')?.checked);this.home();
  }
- blank(stock){this.show({stock,moves:[],operations:[]},{nx:1,ny:1,dx:stock.width,dy:stock.height,heights:new Float32Array(4)});}
- home(){if(!this.stock)return;const {width:w,height:h}=this.stock,d=Math.max(w,h);this.controls.target.set(w/2,h/2,-this.stock.thickness/3);this.camera.position.set(w/2+d*0.9,h/2-d*1.1,d*1.2);this.controls.update();this.render();}
+ blank(stock){const {width:w,height:h}=stock,outer=[{x:-w/2,y:-h/2},{x:w/2,y:-h/2},{x:w/2,y:h/2},{x:-w/2,y:h/2}],shape={outer,holes:[]};this.show({stock,moves:[]},{stockFaces:[shape],bottomFaces:[shape],surfaces:[],walls:[],cuts:[],curved:false});}
+ home(){if(!this.stock)return;const d=Math.max(this.stock.width,this.stock.height,this.stock.thickness*2);this.controls.target.set(0,0,-this.stock.thickness/3);this.camera.position.set(d*0.9,-d*1.1,d*1.2);this.controls.update();this.render();}
  resize(){const w=Math.max(1,this.container.clientWidth),h=Math.max(1,this.container.clientHeight);this.renderer.setSize(w,h);this.camera.aspect=w/h;this.camera.updateProjectionMatrix();this.render();}
  render(){this.renderer.render(this.scene,this.camera);}
 }

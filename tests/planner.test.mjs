@@ -9,7 +9,7 @@ const {tracePixels}=await import('../src/importers.js');
 const rect=(x,y,w,h)=>[{x,y},{x:x+w,y},{x:x+w,y:y+h},{x,y:y+h}];
 const cfg={mode:'pocket',diameter:4,depth:3,stepdown:1,stepover:35,feed:900,plunge:200,safeZ:5,spindle:12000,angle:90,tolerance:0.2,strategy:'raster'};
 const stock={width:120,height:100,thickness:12};
-const project=(loops,c=cfg)=>({stock,items:[{id:'test',name:'test',config:c,paths:loops.map(points=>({points,closed:true}))}]});
+const project=(loops,c=cfg)=>({stock,items:[{id:'test',name:'test',config:c,paths:loops.map(points=>({points:points.map(p=>({x:p.x-stock.width/2,y:p.y-stock.height/2})),closed:true}))}]});
 test('even-odd region retains holes and nested islands regardless of winding',()=>{
  const r=region([rect(10,10,80,70),rect(30,30,30,30),rect(40,40,10,10).reverse()]);
  assert(inside({x:20,y:20},r));assert(!inside({x:35,y:35},r));assert(inside({x:45,y:45},r));
@@ -59,7 +59,7 @@ test('GORDIX machine constants override legacy input and omit spindle speed comm
 });
 test('area machining precedes profile release and holes precede enclosing profiles',()=>{
  const p=project([rect(10,10,90,70),rect(30,30,20,20)],{...cfg,mode:'outer'});p.items.unshift({...p.items[0],id:'pocket',config:{...cfg,mode:'pocket'}});
- const out=planProject(p);assert.equal(out.operations[0].config.mode,'pocket');const s=out.operations[1].strokes;assert(s[0].points.every(p=>p.x<60&&p.y<60));
+ const out=planProject(p);assert.equal(out.operations[0].config.mode,'pocket');const s=out.operations[1].strokes;assert(s[0].points.every(p=>p.x<=0&&p.y<=0));
 });
 test('invalid parameters, off-stock cutter sweep, excessive depth, empty jobs fail closed',()=>{
  assert.throws(()=>planProject({stock,items:[]}),/物件/);assert.throws(()=>planProject(project([rect(10,10,50,40)],{...cfg,stepover:0})),/stepover/);
@@ -83,7 +83,7 @@ test('small circular V-carve produces finite nonempty drill-like detail',()=>{
  const s=vcarve(region([circle]),{...cfg,mode:'vcarve',diameter:6});assert(s.length>0);assert(s.some(s=>s.points.some(p=>p.z<-0.5)));assert(s.every(s=>s.points.every(p=>Number.isFinite(p.z))));
 });
 test('mixed flat/V tools get a manual tool change stop in the exported program',()=>{
- const p=project([rect(10,10,50,40)]);p.items.push({id:'v',name:'V',config:{...cfg,mode:'vcarve',diameter:6},paths:[{points:rect(70,20,20,25),closed:true}]});
+ const p=project([rect(10,10,50,40)]);p.items.push({id:'v',name:'V',config:{...cfg,mode:'vcarve',diameter:6},paths:[{points:rect(70,20,20,25).map(p=>({x:p.x-stock.width/2,y:p.y-stock.height/2})),closed:true}]});
  const code=gcode(planProject(p));assert(code.includes('M0\n'));assert(code.includes('re-zero Z'));
 });
 test('simulation ignores rapid moves and preserves uncut stock',()=>{

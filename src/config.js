@@ -1,5 +1,7 @@
 export const MACHINE=Object.freeze({safeZ:2,plunge:250});
-export const DEFAULT_CONFIG=Object.freeze({mode:'pocket',toolId:'flat-3',toolType:'flat',diameter:3,angle:90,depth:3,stepdown:3,stepover:35,feed:1200,tolerance:0.15,strategy:'raster',...MACHINE});
+export const STOCK_LIMITS=Object.freeze({width:2440,height:1220,thickness:25});
+export const DEFAULT_CONFIG=Object.freeze({mode:'pocket',toolId:'flat-3',toolType:'flat',diameter:3,angle:90,depth:3,stepdown:3,stepover:35,feed:1200,tolerance:1,strategy:'raster',useTabs:false,tabWidth:5,tabHeight:3,...MACHINE});
+export function stockValid(stock){return stock&&Object.keys(STOCK_LIMITS).every(k=>Number.isFinite(stock[k])&&stock[k]>0&&stock[k]<=STOCK_LIMITS[k]);}
 export function machineConfig(config={}){
  const {spindle,...rest}=config;
  return {...DEFAULT_CONFIG,...rest,...MACHINE};
@@ -11,10 +13,11 @@ export const BUILTIN_TOOLS=Object.freeze([
 ]);
 export const defaultTools=()=>BUILTIN_TOOLS.map(t=>({...t}));
 export function validateTool(tool){
- if(!tool||typeof tool.id!=='string'||!tool.id||typeof tool.name!=='string'||!tool.name.trim()||tool.name.length>80||!['flat','v'].includes(tool.type)||!Number.isFinite(tool.diameter)||tool.diameter<0.1||tool.diameter>100||!Number.isFinite(tool.angle)||tool.angle<10||tool.angle>170)throw Error('invalidTool');
+ if(!tool||typeof tool.id!=='string'||!tool.id||typeof tool.name!=='string'||!tool.name.trim()||tool.name.length>80||!['flat','v','ball'].includes(tool.type)||!Number.isFinite(tool.diameter)||tool.diameter<0.1||tool.diameter>100||!Number.isFinite(tool.angle)||tool.angle<10||tool.angle>170)throw Error('invalidTool');
  return {id:tool.id,name:tool.name.trim(),labelKey:['flat3','flat6','v690'].includes(tool.labelKey)?tool.labelKey:undefined,type:tool.type,diameter:tool.diameter,angle:tool.type==='v'?tool.angle:90};
 }
 export function applyTool(config,tool){return machineConfig({...config,toolId:tool.id,toolType:tool.type,diameter:tool.diameter,angle:tool.angle});}
+export function toolCompatible(tool,mode){return mode==='vcarve'?tool.type==='v':['flat','ball'].includes(tool.type);}
 export function toolForMode(tools,mode,preferred){
- const type=mode==='vcarve'?'v':'flat';return tools.find(t=>t.id===preferred&&t.type===type)||tools.find(t=>t.type===type);
+ return tools.find(t=>t.id===preferred&&toolCompatible(t,mode))||tools.find(t=>toolCompatible(t,mode));
 }

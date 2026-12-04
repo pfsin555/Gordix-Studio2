@@ -11,39 +11,70 @@ export function normalize(paths){
  const p=paths.flatMap(s=>s.points);if(!p.length)throw Error('檔案沒有可用輪廓。');
  let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
  for(const v of p){minX=Math.min(minX,v.x);minY=Math.min(minY,v.y);maxX=Math.max(maxX,v.x);maxY=Math.max(maxY,v.y);}
- const width=Math.max(maxX-minX,0.1),height=Math.max(maxY-minY,0.1);
+ const span=Math.max(maxX-minX,maxY-minY,1e-12),width=Math.max(maxX-minX,span*1e-6),height=Math.max(maxY-minY,span*1e-6);
  return {width,height,paths:paths.map(s=>({...s,points:s.points.map(v=>({x:(v.x-minX)/width,y:(v.y-minY)/height}))}))};
 }
 // Cubiio3's SVG allowlist, retained before attaching imported SVG to the DOM.
 export function sanitizeSvg(source){
+ if(/<!ENTITY/i.test(source))throw Error('SVG 格式無效。');source=source.replace(/<!DOCTYPE[^>]*>/i,'');
  const doc=new DOMParser().parseFromString(source,'image/svg+xml');
  if(doc.querySelector('parsererror')||doc.doctype||doc.documentElement.localName!=='svg')throw Error('SVG 格式無效。');
+ // Resolve common Illustrator/Inkscape class styles before removing style nodes.
+ // Only presentation declarations are allowed, and never attach untrusted styles to the app DOM.
+ const allowed=/^\s*(fill|stroke|stroke-width|opacity|fill-opacity|stroke-opacity|fill-rule|display|visibility)\s*:/i;
+ const inline=new Map([...doc.querySelectorAll('[style]')].map(n=>[n,n.getAttribute('style')]));
+ for(const style of doc.querySelectorAll('style'))for(const rule of style.textContent.matchAll(/([^{}]+)\{([^{}]*)\}/g)){
+  if(rule[1].includes('@'))continue;const declarations=rule[2].split(';').filter(v=>allowed.test(v)&&!/@|url\s*\(|expression|\\/i.test(v)).join(';');
+  try{for(const n of doc.querySelectorAll(rule[1].trim()))n.setAttribute('style',(n.getAttribute('style')||'')+';'+declarations);}catch{}
+ }
+ for(const [n,style]of inline)n.setAttribute('style',(n.getAttribute('style')||'')+';'+style);
  doc.querySelectorAll('script,style,foreignObject,iframe,object,embed,link,animate,animateTransform,animateMotion,set,feImage,image').forEach(n=>n.remove());
  for(const n of [doc.documentElement,...doc.documentElement.querySelectorAll('*')])for(const a of [...n.attributes]){
   const v=a.value.trim();if(/^on/i.test(a.name)||a.name==='xml:base'||/\\|\/\*|@import|expression\s*\(/i.test(v))n.removeAttribute(a.name);
   else if(/^(href|xlink:href|src)$/i.test(a.name)&&!/^#[a-z_][\w:.-]*$/i.test(v))n.removeAttribute(a.name);
   else if(/url\s*\(/i.test(v)&&/url\s*\(/i.test(v.replace(/url\s*\(\s*(['"]?)(#[a-z_][\w:.-]*)\1\s*\)/gi,'')))n.removeAttribute(a.name);
   else if(a.name==='style')n.setAttribute('style',v.split(';').filter(s=>/^\s*(fill|stroke|stroke-width|opacity|fill-opacity|stroke-opacity|fill-rule|display|visibility)\s*:/i.test(s)).join(';'));
- }return doc.documentElement;
+ }
+ const root=doc.documentElement,targets=new Map([...root.querySelectorAll('[id]')].map(n=>[n.id,n]));
+ function expand(node,stack=[]){for(const use of [...node.querySelectorAll('use')]){
+  if(!use.parentNode)continue;const href=use.getAttribute('href')||use.getAttributeNS('http://www.w3.org/1999/xlink','href')||use.getAttribute('xlink:href')||'',id=href.slice(1),target=targets.get(id);
+  if(!href.startsWith('#')||!target||stack.includes(id)||stack.length>12)throw Error('invalidSvgUse');
+  const group=doc.createElementNS('http://www.w3.org/2000/svg','g');for(const a of [...use.attributes])if(!['href','xlink:href','x','y','width','height','id'].includes(a.name))group.setAttribute(a.name,a.value);
+  group.setAttribute('transform',(use.getAttribute('transform')||'')+' translate('+(parseFloat(use.getAttribute('x'))||0)+' '+(parseFloat(use.getAttribute('y'))||0)+')');
+  let clone=target.cloneNode(true);clone.removeAttribute('id');
+  if(target.localName==='symbol'){
+   const nested=doc.createElementNS('http://www.w3.org/2000/svg','svg');for(const a of [...clone.attributes])nested.setAttribute(a.name,a.value);while(clone.firstChild)nested.append(clone.firstChild);
+   const vb=(target.getAttribute('viewBox')||'0 0 100 100').split(/[\s,]+/).map(Number);nested.setAttribute('width',use.getAttribute('width')||String(vb[2]));nested.setAttribute('height',use.getAttribute('height')||String(vb[3]));clone=nested;
+  }
+  group.append(clone);expand(group,[...stack,id]);use.replaceWith(group);
+ }}expand(root);return root;
 }
-export function svgPaths(source,tolerance=0.15){
- const svg=sanitizeSvg(source),host=document.createElement('div');host.style.cssText='position:fixed;left:-20000px;top:0;pointer-events:none;width:1000px;height:1000px';document.body.append(host);host.append(svg);
+export function svgPaths(source,tolerance=0.05){
+ const svg=sanitizeSvg(source),host=document.createElement('div');host.style.cssText='position:fixed;left:-20000px;top:0;pointer-events:none;width:1000px;height:1000px';document.body.append(host);host.attachShadow({mode:'closed'}).append(svg);svg.style.width='1000px';svg.style.height='1000px';
  const paths=[];
  try{
-  if(svg.querySelector('use,text'))throw Error('SVG 含有文字或參照物件，請先在原繪圖軟體轉為路徑。');
-  const root=svg.getCTM();if(!root)throw Error('無法讀取 SVG 座標。');
+  if(svg.querySelector('text'))throw Error('SVG 含有文字或參照物件，請先在原繪圖軟體轉為路徑。');
+  const root=svg.getScreenCTM();if(!root)throw Error('無法讀取 SVG 座標。');
   const inv=root.inverse();
+  const records=[];let extentMin=Infinity,extentMax=-Infinity;
   for(const el of svg.querySelectorAll('path,rect,circle,ellipse,line,polygon,polyline')){
-   if(el.closest('defs,clipPath,mask,symbol')||getComputedStyle(el).display==='none'||getComputedStyle(el).visibility==='hidden')continue;
+   if(el.closest('defs,clipPath,mask,symbol'))continue;let hidden=false;for(let n=el;n&&n!==host;n=n.parentElement){const s=getComputedStyle(n);if(s.display==='none'||s.visibility==='hidden'){hidden=true;break;}}if(hidden)continue;
    if(el.closest('[clip-path],[mask]'))throw Error('SVG 裁切遮罩需先展開為路徑。');
-   const m=inv.multiply(el.getCTM()),apply=p=>({x:m.a*p.x+m.c*p.y+m.e,y:-(m.b*p.x+m.d*p.y+m.f)});
+   const ctm=el.getScreenCTM();if(!ctm)continue;const m=inv.multiply(ctm),box=el.getBBox();for(const x of [box.x,box.x+box.width])for(const y of [box.y,box.y+box.height]){const xx=m.a*x+m.c*y+m.e;extentMin=Math.min(extentMin,xx);extentMax=Math.max(extentMax,xx);}records.push({el,m});
+  }
+  // Precision is relative to the fitted 80 mm artwork, not arbitrary SVG user units.
+  const worldTolerance=Math.max(1e-10,(extentMax-extentMin||1)*tolerance/80);
+  for(const {el,m}of records){
+   const apply=p=>({x:m.a*p.x+m.c*p.y+m.e,y:-(m.b*p.x+m.d*p.y+m.f)}),localTolerance=worldTolerance/Math.max(Math.hypot(m.a,m.b),Math.hypot(m.c,m.d),1e-12);
    let subs=[];const type=el.localName;
-   if(type==='path')subs=flattenSVGPath(el.getAttribute('d'),Math.max(tolerance,0.05));
+   if(type==='path')subs=flattenSVGPath(el.getAttribute('d'),localTolerance);
    else if(type==='line')subs=[[{x:el.x1.baseVal.value,y:el.y1.baseVal.value},{x:el.x2.baseVal.value,y:el.y2.baseVal.value}]];
    else if(type==='polygon'||type==='polyline'){let p=Array.from({length:el.points.numberOfItems},(_,i)=>el.points.getItem(i));if(type==='polygon'&&p.length)p=[...p,p[0]];subs=[p];}
-   else {const length=el.getTotalLength(),n=Math.min(16000,Math.max(32,Math.ceil(length/tolerance)));subs=[Array.from({length:n+1},(_,i)=>el.getPointAtLength(length*i/n))];}
-   for(const s of subs){if(s.length<2)continue;const p=s.map(apply),closed=Math.hypot(p[0].x-p.at(-1).x,p[0].y-p.at(-1).y)<1e-5;
-    const points=simplify(p,tolerance/3);if(closed)points.pop();if(points.length>=2)paths.push({points,closed});}
+   else if(type==='rect'&&!el.rx.baseVal.value&&!el.ry.baseVal.value){const x=el.x.baseVal.value,y=el.y.baseVal.value,w=el.width.baseVal.value,h=el.height.baseVal.value;subs=[[{x,y},{x:x+w,y},{x:x+w,y:y+h},{x,y:y+h},{x,y}]];}
+   else {const length=el.getTotalLength(),n=Math.min(20000,Math.max(48,Math.ceil(length/localTolerance)));subs=[Array.from({length:n+1},(_,i)=>el.getPointAtLength(length*i/n))];}
+   for(const s of subs){if(s.length<2)continue;const p=s.map(apply),same=Math.hypot(p[0].x-p.at(-1).x,p[0].y-p.at(-1).y)<worldTolerance*0.01,filled=getComputedStyle(el).fill!=='none';
+    const closed=s.closed||same||(!['line','polyline'].includes(type)&&filled&&p.length>=3);if(closed&&!same)p.push({...p[0]});
+    const points=simplify(p,worldTolerance/3);if(closed&&points.length>2)points.pop();if(points.length>=2)paths.push({points,closed});}
   }
  }finally{host.remove();}
  return normalize(paths);

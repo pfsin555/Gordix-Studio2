@@ -16,8 +16,8 @@ export function transformAt(drag,p,preserveAspect=false){
   return {...s,rotation};
  }
  const [sx,sy]=drag.signs,local=rotate({x:p.x-drag.anchor.x,y:p.y-drag.anchor.y},-radians(s.rotation));
- let width=sx?Math.max(0.1,Math.min(2000,sx*local.x)):s.width,height=sy?Math.max(0.1,Math.min(2000,sy*local.y)):s.height;
- if(preserveAspect&&sx&&sy){let ratio=Math.abs(width/s.width-1)>Math.abs(height/s.height-1)?width/s.width:height/s.height;ratio=Math.min(ratio,2000/Math.max(s.width,s.height));ratio=Math.max(ratio,0.1/Math.min(s.width,s.height));width=s.width*ratio;height=s.height*ratio;}
+ let width=sx?Math.max(0.1,Math.min(2440,sx*local.x)):s.width,height=sy?Math.max(0.1,Math.min(2440,sy*local.y)):s.height;
+ if(preserveAspect&&sx&&sy){let ratio=Math.abs(width/s.width-1)>Math.abs(height/s.height-1)?width/s.width:height/s.height;ratio=Math.min(ratio,2440/Math.max(s.width,s.height));ratio=Math.max(ratio,0.1/Math.min(s.width,s.height));width=s.width*ratio;height=s.height*ratio;}
  const center=rotate({x:sx*width/2,y:sy*height/2},radians(s.rotation));
  return {...s,x:drag.anchor.x+center.x,y:drag.anchor.y+center.y,width,height};
 }

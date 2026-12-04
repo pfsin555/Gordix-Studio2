@@ -35,7 +35,7 @@ test('rotation handles wrap across the angle boundary and support 15 degree snap
  assert.equal(transformAt(d,{x:Math.cos(b),y:Math.sin(b)},true).rotation,15);
 });
 test('crossing resize anchors never produces negative or unbounded dimensions',()=>{
- const s={x:50,y:60,width:20,height:10,rotation:0},d=startTransform(s,{x:60,y:65},'ne');const a=transformAt(d,{x:-100,y:-100});close(a.width,0.1);close(a.height,0.1);const b=transformAt(d,{x:10000,y:10000});assert(b.width<=2000&&b.height<=2000);
+ const s={x:50,y:60,width:20,height:10,rotation:0},d=startTransform(s,{x:60,y:65},'ne');const a=transformAt(d,{x:-100,y:-100});close(a.width,0.1);close(a.height,0.1);const b=transformAt(d,{x:10000,y:10000});assert(b.width<=2440&&b.height<=2440);
 });
 test('shape insertion is restricted to circle, rectangle and polygons with 3–32 sides',()=>{
  for(const type of ['circle','rect','polygon'])assert(shapeGeometry(type).paths[0].closed);
@@ -44,7 +44,7 @@ test('shape insertion is restricted to circle, rectangle and polygons with 3–3
 test('.gx project round-trip retains custom tool library, transforms and chosen tool',()=>{
  const p=newProject();const tool=validateTool({id:'a',name:'Custom',type:'flat',diameter:4,angle:90});p.tools.push(tool);
  p.items.push({id:'shape',name:'Test',geometry:shapeGeometry('polygon',7),x:50,y:60,width:30,height:20,rotation:37,config:applyTool(DEFAULT_CONFIG,tool)});p.selected='shape';
- const out=readProject(JSON.parse(JSON.stringify(p)));assert.equal(out.version,3);assert.equal(out.tools.length,4);assert.equal(out.items[0].config.toolId,'a');assert.equal(out.items[0].config.diameter,4);assert.equal(out.items[0].rotation,37);assert.equal(out.selected,'shape');assert.equal(out.items[0].geometry.paths[0].points.length,7);
+ const out=readProject(JSON.parse(JSON.stringify(p)));assert.equal(out.version,4);assert.equal(out.tools.length,4);assert.equal(out.items[0].config.toolId,'a');assert.equal(out.items[0].config.diameter,4);assert.equal(out.items[0].rotation,37);assert.equal(out.selected,'shape');assert.equal(out.items[0].geometry.paths[0].points.length,7);
 });
 test('legacy project migration retains cutter geometry but overrides fixed machine parameters',()=>{
  const p={version:2,stock:{width:100,height:100,thickness:10},items:[{id:'old',name:'Legacy',geometry:shapeGeometry('rect'),x:50,y:50,width:20,height:20,rotation:0,config:{...DEFAULT_CONFIG,diameter:3.175,safeZ:5,plunge:600,spindle:12000}}],selected:'old'};

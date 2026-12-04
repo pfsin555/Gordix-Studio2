@@ -11,7 +11,7 @@ export function flattenSVGPath(d, spacing) {
             let lastCubic = null;           // 上一段三次曲線第二控制點 (供 S 反射)
             let lastQuad = null;            // 上一段二次曲線控制點 (供 T 反射)
 
-            const flush = () => { if (cur && cur.length > 1) result.push(cur); cur = null; };
+            const flush = (closed = false) => { if (cur && cur.length > 1) { cur.closed = closed; result.push(cur); } cur = null; };
             const ensure = () => { if (!cur) cur = [{ x: cx, y: cy }]; };
             const lineTo = (x, y) => { ensure(); cur.push({ x, y }); cx = x; cy = y; };
 
@@ -87,7 +87,7 @@ export function flattenSVGPath(d, spacing) {
 
                 if (upper === 'Z') {
                     if (cur && (cx !== sx || cy !== sy)) lineTo(sx, sy);
-                    flush();
+                    flush(true);
                     cx = sx; cy = sy;
                     lastCubic = lastQuad = null;
                     continue;

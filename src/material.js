@@ -1,0 +1,96 @@
+// Continuous cutter envelopes and vector waterline sections. No stock-sized raster grid.
+const SCALE=10000,EPS=1e-6;
+const radiusAt=(c,d)=>d<=0?0:c.kind==='v'?Math.min(c.r,d*c.tan):c.kind==='ball'?(d>=c.r?c.r:Math.sqrt(Math.max(0,2*c.r*d-d*d))):c.r;
+export function prepareCuts(plan){
+ const cuts=[],seen=new Map();
+ for(const m of plan.moves){if(m.rapid||Math.min(m.from.z,m.to.z)>=-EPS)continue;
+  const cfg=plan.operations[m.op].config,kind=cfg.toolType==='ball'?'ball':cfg.mode==='vcarve'?'v':'flat';
+  let a={...m.from},b={...m.to};if(Math.hypot(a.x-b.x,a.y-b.y)<EPS){a.z=b.z=Math.min(a.z,b.z);}
+  if(a.x>b.x||(a.x===b.x&&a.y>b.y)){const t=a;a=b;b=t;}
+  const key=[kind,cfg.diameter,cfg.angle,a.x,a.y,b.x,b.y].map(v=>typeof v==='number'?Math.round(v*10000):v).join('/');
+  const old=seen.get(key);if(old&&old.a.z<=a.z+EPS&&old.b.z<=b.z+EPS)continue;
+  if(old&&a.z<=old.a.z+EPS&&b.z<=old.b.z+EPS){old.a=a;old.b=b;continue;}
+  const c={a,b,kind,r:cfg.diameter/2,tan:Math.tan(cfg.angle*Math.PI/360)};cuts.push(c);seen.set(key,c);
+ }return cuts;
+}
+export function envelopeIndex(cuts){
+ const cells=new Map();let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity,minR=Infinity;
+ for(const c of cuts){minX=Math.min(minX,c.a.x-c.r,c.b.x-c.r);minY=Math.min(minY,c.a.y-c.r,c.b.y-c.r);maxX=Math.max(maxX,c.a.x+c.r,c.b.x+c.r);maxY=Math.max(maxY,c.a.y+c.r,c.b.y+c.r);minR=Math.min(minR,c.r);}
+ const cell=Math.max(1,Math.min(64,Math.max(minR*4,Math.sqrt(Math.max(1,(maxX-minX)*(maxY-minY))/Math.max(1,cuts.length)))));
+ let count=0;for(const c of cuts){const x0=Math.floor((Math.min(c.a.x,c.b.x)-c.r)/cell),x1=Math.floor((Math.max(c.a.x,c.b.x)+c.r)/cell),y0=Math.floor((Math.min(c.a.y,c.b.y)-c.r)/cell),y1=Math.floor((Math.max(c.a.y,c.b.y)+c.r)/cell);
+  for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){if(++count>5000000)throw Error('previewTooComplex');const key=x+','+y;if(!cells.has(key))cells.set(key,[]);cells.get(key).push(c);}
+ }return {cells,cell};
+}
+export function heightAt(index,x,y,bottom=-Infinity){
+ let height=0;for(const c of index.cells.get(Math.floor(x/index.cell)+','+Math.floor(y/index.cell))||[]){
+  const vx=c.b.x-c.a.x,vy=c.b.y-c.a.y,l2=vx*vx+vy*vy,wx=x-c.a.x,wy=y-c.a.y,t0=l2?Math.max(0,Math.min(1,(wx*vx+wy*vy)/l2)):0;
+  // Polygon vertices are rounded to 1/SCALE mm; keep the analytic boundary inclusive.
+  const d0=Math.hypot(wx-vx*t0,wy-vy*t0);if(d0>c.r+0.00015)continue;
+  let lo=0,hi=1;if(l2){const center=(wx*vx+wy*vy)/l2,perp=Math.max(0,wx*wx+wy*wy-center*center*l2),half=Math.sqrt(Math.max(0,c.r*c.r-perp)/l2);lo=Math.max(0,center-half);hi=Math.min(1,center+half);}
+  const value=t=>{const d=Math.min(c.r,Math.hypot(wx-vx*t,wy-vy*t)),z=c.a.z+(c.b.z-c.a.z)*t;return z+(c.kind==='v'?d/c.tan:c.kind==='ball'?c.r-Math.sqrt(Math.max(0,c.r*c.r-d*d)):0);};
+  let h;if(c.kind==='flat')h=Math.min(value(lo),value(hi));else if(Math.abs(c.a.z-c.b.z)<EPS)h=value(t0);else{
+   let a=lo,b=hi;for(let k=0;k<18;k++){const p=a+(b-a)*0.381966,q=a+(b-a)*0.618034;if(value(p)<value(q))b=q;else a=p;}h=Math.min(value(lo),value(hi),value((a+b)/2));
+  }height=Math.min(height,h);if(height<=bottom)return bottom;
+ }return Math.max(bottom,height);
+}
+function hull(points){
+ points.sort((a,b)=>a.X-b.X||a.Y-b.Y);const p=points.filter((v,i)=>!i||v.X!==points[i-1].X||v.Y!==points[i-1].Y);if(p.length<3)return [];
+ const cross=(a,b,c)=>(b.X-a.X)*(c.Y-a.Y)-(b.Y-a.Y)*(c.X-a.X),lo=[],hi=[];
+ for(const v of p){while(lo.length>1&&cross(lo.at(-2),lo.at(-1),v)<=0)lo.pop();lo.push(v);}for(const v of p.slice().reverse()){while(hi.length>1&&cross(hi.at(-2),hi.at(-1),v)<=0)hi.pop();hi.push(v);}lo.pop();hi.pop();return lo.concat(hi);
+}
+function capsule(a,b,ra,rb,tolerance){
+ const r=Math.max(ra,rb);if(r<1e-7)return [];const n=Math.min(96,Math.max(16,Math.ceil(Math.PI/Math.acos(Math.max(-1,1-tolerance/Math.max(r,tolerance))))));
+ const points=[];for(const [p,radius]of [[a,ra],[b,rb]])for(let k=0;k<n;k++){const angle=k*2*Math.PI/n;points.push({X:Math.round((p.x+radius*Math.cos(angle))*SCALE),Y:Math.round((p.y+radius*Math.sin(angle))*SCALE)});}return hull(points);
+}
+function rawSection(cuts,depth,tolerance){
+ const out=[];
+ for(const c of cuts){let lo=0,hi=1;const da=-c.a.z-depth,db=-c.b.z-depth;if(Math.max(da,db)<=EPS)continue;
+  if(da<=0)lo=Math.max(0,Math.min(1,-da/(db-da)));if(db<=0)hi=Math.max(0,Math.min(1,da/(da-db)));
+  const at=t=>({x:c.a.x+(c.b.x-c.a.x)*t,y:c.a.y+(c.b.y-c.a.y)*t}),r=t=>radiusAt(c,-c.a.z-(c.b.z-c.a.z)*t-depth);
+  function piece(a,b,level=0){const pa=at(a),pb=at(b),ra=r(a),rb=r(b),mid=(a+b)/2;
+   if(c.kind==='ball'&&level<8&&r(mid)-(ra+rb)/2>tolerance){piece(a,mid,level+1);piece(mid,b,level+1);return;}
+   const p=capsule(pa,pb,ra,rb,tolerance);if(p.length>=3)out.push(p);
+  }piece(lo,hi);
+ }return out;
+}
+function boolean(subject,clip,type,tree=false){
+ const C=globalThis.ClipperLib,c=new C.Clipper(),result=tree?new C.PolyTree():[];
+ if(subject.length)c.AddPaths(subject,C.PolyType.ptSubject,true);if(clip.length)c.AddPaths(clip,C.PolyType.ptClip,true);
+ c.Execute(type,result,C.PolyFillType.pftNonZero,C.PolyFillType.pftNonZero);return result;
+}
+const union=paths=>paths.length?boolean(paths,[],globalThis.ClipperLib.ClipType.ctUnion):[];
+function shapes(tree){const out=[];function visit(node){for(const child of node.Childs()){
+  if(!child.IsHole()){const conv=L=>L.map(p=>({x:p.X/SCALE,y:p.Y/SCALE}));out.push({outer:conv(child.Contour()),holes:child.Childs().filter(n=>n.IsHole()).map(n=>conv(n.Contour()))});}visit(child);
+ }}visit(tree);return out;
+}
+export function materialSections(plan){
+ const C=globalThis.ClipperLib,cuts=prepareCuts(plan),index=envelopeIndex(cuts),bottom=-plan.stock.thickness;
+ const vertical=cuts.filter(c=>c.kind==='flat'||c.kind==='ball').map(c=>c.kind==='ball'?{...c,kind:'flat',a:{...c.a,z:c.a.z+c.r},b:{...c.b,z:c.b.z+c.r}}:c).filter(c=>Math.min(c.a.z,c.b.z)<0),vIndex=envelopeIndex(vertical);
+ const curved=cuts.some(c=>c.kind!=='flat'),maxDepth=Math.min(plan.stock.thickness,cuts.reduce((d,c)=>Math.max(d,-c.a.z,-c.b.z),0)),tolerance=cuts.reduce((v,c)=>Math.min(v,c.r/35),0.04);
+ const levels=[0,maxDepth];for(const c of vertical)for(const z of [c.a.z,c.b.z])if(z<0&&-z<maxDepth)levels.push(-z);
+ if(curved){const n=Math.min(48,Math.max(16,Math.ceil(maxDepth/0.12)));for(let k=1;k<n;k++)levels.push(maxDepth*k/n);}
+ levels.sort((a,b)=>a-b);const depths=levels.filter((v,i)=>!i||v-levels[i-1]>1e-5);
+ const {width:w,height:h}=plan.stock,stock=[[{X:Math.round(-w/2*SCALE),Y:Math.round(-h/2*SCALE)},{X:Math.round(w/2*SCALE),Y:Math.round(-h/2*SCALE)},{X:Math.round(w/2*SCALE),Y:Math.round(h/2*SCALE)},{X:Math.round(-w/2*SCALE),Y:Math.round(h/2*SCALE)}]];
+ const sections=depths.map(d=>union(rawSection(cuts,d,tolerance))),surfaces=[],walls=[],wallKeys=new Set();let points=0;
+ const key=p=>Math.round(p.x*SCALE)+','+Math.round(p.y*SCALE),setOf=loops=>new Set(loops.flat().map(p=>p.X+','+p.Y));
+ const stockFaces=shapes(boolean(stock,sections[0]||[],C.ClipType.ctDifference,true));
+ for(let i=1;i<depths.length;i++){
+  const prev=sections[i-1],next=sections[i],lo=depths[i-1],hi=depths[i],prevSet=setOf(prev),nextSet=setOf(next);
+  for(const shape of shapes(boolean(prev,next,C.ClipType.ctDifference,true))){
+   const height=p=>{let z=Math.max(-hi,Math.min(-lo,heightAt(index,p.x,p.y,bottom))),v=heightAt(vIndex,p.x,p.y,bottom);if(v>=-lo-0.001&&prevSet.has(key(p)))z=-lo;else if(v>=-hi-0.001&&nextSet.has(key(p)))z=-hi;return {...p,z};};
+   const outer=shape.outer.map(height),holes=shape.holes.map(L=>L.map(height));points+=outer.length+holes.reduce((s,L)=>s+L.length,0);if(points>350000)throw Error('previewTooComplex');surfaces.push({outer,holes,lo,hi});
+  }
+ }
+ // Only genuine vertical cutter discontinuities create walls. Curved tool surfaces remain smooth.
+ const e=Math.max(0.006,tolerance*2.5);
+ for(const section of sections)for(const loop of section)for(let i=0;i<loop.length;i++){
+  const a={x:loop[i].X/SCALE,y:loop[i].Y/SCALE},b={x:loop[(i+1)%loop.length].X/SCALE,y:loop[(i+1)%loop.length].Y/SCALE},length=Math.hypot(b.x-a.x,b.y-a.y);if(length<1e-7)continue;
+  const nx=-(b.y-a.y)/length,ny=(b.x-a.x)/length,mx=(a.x+b.x)/2,my=(a.y+b.y)/2;
+  const vi=heightAt(vIndex,mx+nx*e,my+ny*e,bottom),vo=heightAt(vIndex,mx-nx*e,my-ny*e,bottom);if(vi>=vo-0.01)continue;
+  const at=p=>({top:heightAt(index,p.x-nx*e,p.y-ny*e,bottom),bottom:heightAt(vIndex,p.x+nx*e,p.y+ny*e,bottom)}),za=at(a),zb=at(b);
+  if(Math.max(za.top-za.bottom,zb.top-zb.bottom)<0.01)continue;
+  const k=[key(a),key(b),za.top.toFixed(3),za.bottom.toFixed(3),zb.top.toFixed(3),zb.bottom.toFixed(3)].join('/');if(wallKeys.has(k))continue;wallKeys.add(k);walls.push({a,b,za,zb});
+ }
+ const deepest=union(rawSection(cuts,Math.max(0,plan.stock.thickness-1e-5),tolerance)),bottomFaces=shapes(boolean(stock,deepest,C.ClipType.ctDifference,true));
+ return {kind:'contours',surfaces,walls,stockFaces,bottomFaces,curved,cuts,cell:tolerance,stock:plan.stock};
+}

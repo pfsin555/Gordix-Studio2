@@ -1,8 +1,8 @@
-import {defaultTools,validateTool,machineConfig,applyTool,toolForMode} from './config.js';
-export function newProject(tools=defaultTools()){return {version:3,stock:{width:300,height:200,thickness:12},items:[],tools:tools.map(t=>({...t})),selected:null};}
+import {defaultTools,validateTool,machineConfig,applyTool,toolForMode,toolCompatible,stockValid} from './config.js';
+export function newProject(tools=defaultTools()){return {version:4,origin:'center',stock:{width:300,height:200,thickness:12},items:[],tools:tools.map(t=>({...t})),selected:null};}
 export function readProject(p){
- if(!p||![2,3].includes(p.version)||!Array.isArray(p.items)||p.items.length>200)throw Error('invalidProject');
- if(!p.stock||['width','height','thickness'].some(k=>!Number.isFinite(p.stock[k])||p.stock[k]<=0||p.stock[k]>2000))throw Error('invalidStock');
+ if(!p||![2,3,4].includes(p.version)||!Array.isArray(p.items)||p.items.length>200)throw Error('invalidProject');
+ if(!stockValid(p.stock))throw Error('invalidStock');
  const result=newProject(p.tools?.length?p.tools.map(validateTool):defaultTools());
  const ids=new Set();for(const t of result.tools){if(ids.has(t.id))throw Error('invalidTool');ids.add(t.id);}
  if(!result.tools.some(t=>t.type==='flat')||!result.tools.some(t=>t.type==='v')||result.tools.length>100)throw Error('invalidTool');
@@ -14,13 +14,14 @@ export function readProject(p){
    if(!Array.isArray(s.points)||typeof s.closed!=='boolean')throw Error('invalidProject');
    return {closed:s.closed,points:s.points.map(v=>{if(!Number.isFinite(v.x)||!Number.isFinite(v.y)||Math.abs(v.x)>10||Math.abs(v.y)>10||++count>100000)throw Error('invalidProject');return {x:v.x,y:v.y};})};
   });
-  let config=machineConfig(item.config),tool=result.tools.find(t=>t.id===config.toolId&&t.type===(config.mode==='vcarve'?'v':'flat'));
+  let config=machineConfig(item.config),tool=result.tools.find(t=>t.id===config.toolId&&toolCompatible(t,config.mode));
   // Legacy projects had independent cutter geometry; retain it as a library tool.
   if(p.version===2){const type=config.mode==='vcarve'?'v':'flat';tool=result.tools.find(t=>t.type===type&&Math.abs(t.diameter-config.diameter)<1e-6&&(type!=='v'||t.angle===config.angle));
    if(!tool){tool=validateTool({id:'legacy-'+item.id,name:`${config.diameter} mm${type==='v'?` ${config.angle}° V`:''}`,type,diameter:config.diameter,angle:config.angle});result.tools.push(tool);}
   }
   tool ||= toolForMode(result.tools,config.mode);config=applyTool(config,tool);
-  result.items.push({id:item.id,name:item.name.slice(0,80),nameKey:typeof item.nameKey==='string'?item.nameKey:undefined,geometry:{paths},x:item.x,y:item.y,width:item.width,height:item.height,rotation:item.rotation,enabled:item.enabled!==false,config});
+  const legacy=p.version<4&&p.origin!=='center';
+  result.items.push({id:item.id,name:item.name.slice(0,80),nameKey:typeof item.nameKey==='string'?item.nameKey:undefined,geometry:{paths},x:item.x-(legacy?p.stock.width/2:0),y:item.y-(legacy?p.stock.height/2:0),width:item.width,height:item.height,rotation:item.rotation,enabled:item.enabled!==false,config});
  }
  result.selected=ids.has(p.selected)?p.selected:null;return result;
 }

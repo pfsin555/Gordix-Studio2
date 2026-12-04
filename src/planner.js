@@ -1,5 +1,6 @@
 import { vc2MedialAxisStrokes, vc2DistPtSeg } from './vcarve.js';
-import { machineConfig, MACHINE } from './config.js';
+import { machineConfig, MACHINE, stockValid } from './config.js';
+import {planTabsForPath,buildTabbedPath} from './tabs.js';
 const S=10000, EPS=1e-6;
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 export const area=p=>p.reduce((a,v,i)=>{const q=p[(i+1)%p.length];return a+v.x*q.y-q.x*v.y;},0)/2;
@@ -103,12 +104,13 @@ export function vcarve(loops,cfg){
  const clearing=wide.length?pocket(loops,{...cfg,diameter:reach*2,stepover:cfg.stepover}).map(s=>({...s,points:s.points.map(p=>({...p,z:-depth}))})):[];
  return [...clearing,...nearest(strokes)];
 }
-export function validateStock(stock){for(const k of ['width','height','thickness'])if(!Number.isFinite(stock[k])||stock[k]<=0||stock[k]>2000)throw Error('板材長、寬、厚度需介於 0 與 2000 mm。');}
+export function validateStock(stock){if(!stockValid(stock))throw Error('invalidStock');}
 function validateConfig(c,stock){
  const limits={diameter:[0.1,100],depth:[0.01,stock.thickness],stepdown:[0.01,100],stepover:[5,90],feed:[1,30000],angle:[10,170],tolerance:[0.03,2]};
  for(const [key,[min,max]] of Object.entries(limits))if(!Number.isFinite(c[key])||c[key]<min||c[key]>max)throw Error(`加工參數 ${key} 必須介於 ${min} 與 ${max}。`);
  if(!['outer','inner','pocket','vcarve','engrave'].includes(c.mode))throw Error('未知加工方式。');
  if(!['raster','offset'].includes(c.strategy))throw Error('未知槽加工策略。');
+ if(c.useTabs&&['outer','inner'].includes(c.mode)&&(!Number.isFinite(c.tabWidth)||c.tabWidth<3||c.tabWidth>8||!Number.isFinite(c.tabHeight)||c.tabHeight<2||c.tabHeight>6))throw Error('invalidTabs');
 }
 export function planProject(project){
  validateStock(project.stock);const operations=[],warnings=[];let totalPoints=0;
@@ -127,12 +129,25 @@ export function planProject(project){
    paths.sort((a,b)=>Math.abs(area(a))-Math.abs(area(b)));
    strokes=nearest(paths.map(points=>({points,closed:true})),{x:0,y:0},true);
   }
+  const tabs=[];
+  if(c.useTabs&&['outer','inner'].includes(c.mode)){
+   strokes=strokes.map(s=>{
+    // The requested bridge width is the remaining material width. Allow for the cutter's swept diameter.
+    const tabPlan=planTabsForPath(s.points,c.tabWidth+c.diameter);
+    tabs.push({count:tabPlan.spans.length,length:tabPlan.L,centers:tabPlan.spans.map(sp=>sp.center),warnings:tabPlan.warns});
+    if(!tabPlan.spans.length){warnings.push(item.name+'：tabShort');return s;}
+    if(tabPlan.warns.length)warnings.push(item.name+'：tabSpacing');
+    if(c.tabHeight>=c.depth)warnings.push(item.name+'：tabHigh');
+    const built=buildTabbedPath(s.points,tabPlan),top=Math.min(0,-c.depth+c.tabHeight);
+    return {...s,points:built.pts.map((p,i)=>({...p,z:built.flags[i]?top:-c.depth}))};
+   });
+  }
   if(open.length&&c.mode!=='engrave')warnings.push(`${item.name}：開放路徑未用於區域加工，請改用沿線雕刻。`);
   if(!strokes.length)throw Error(`${item.name} 沒有可加工的路徑。請檢查封閉輪廓與刀徑。`);
   if(c.mode==='vcarve'&&c.depth*Math.tan(c.angle*Math.PI/360)>c.diameter/2)warnings.push(`${item.name}：V 刀深度已限制在刀徑與角度可達範圍。`);
   for(const s of strokes)for(const p of s.points){totalPoints++;if(totalPoints>500000)throw Error('路徑超過 50 萬點，請降低匯入精度或增加步距。');
-   if(p.x-c.diameter/2<0||p.y-c.diameter/2<0||p.x+c.diameter/2>project.stock.width||p.y+c.diameter/2>project.stock.height){throw Error(`${item.name} 的刀具掃掠範圍超出板材，請調整位置或板材尺寸。`);}}
-  operations.push({id:item.id,name:item.name,config:c,strokes});
+   if(p.x-c.diameter/2<-project.stock.width/2-1e-5||p.y-c.diameter/2<-project.stock.height/2-1e-5||p.x+c.diameter/2>project.stock.width/2+1e-5||p.y+c.diameter/2>project.stock.height/2+1e-5){throw Error(`${item.name} 的刀具掃掠範圍超出板材，請調整位置或板材尺寸。`);}}
+  operations.push({id:item.id,name:item.name,config:c,strokes,tabs});
  }
  if(!operations.length)throw Error('請先加入要加工的物件。');
  // Clear/engrave first, internal profiles next, outer release cuts last.
@@ -151,7 +166,7 @@ export function planProject(project){
     if(!pts.some(p=>Math.abs(p.z??-c.depth)>Math.max(0,level-c.stepdown)+EPS))continue;
     const first=pts[0];move({...at,z:c.safeZ},true,0,oi);move({x:first.x,y:first.y,z:c.safeZ},true,0,oi);
     move({x:first.x,y:first.y,z:Math.max(first.z??-c.depth,-level)},false,c.plunge,oi);
-    for(const p of pts.slice(1))move({x:p.x,y:p.y,z:Math.max(p.z??-c.depth,-level)},false,c.feed,oi);
+    for(const p of pts.slice(1)){const z=Math.max(p.z??-c.depth,-level),plunge=Math.hypot(p.x-at.x,p.y-at.y)<EPS&&z<at.z;move({x:p.x,y:p.y,z},false,plunge?MACHINE.plunge:c.feed,oi);}
    }
   }
   move({...at,z:c.safeZ},true,0,oi);
@@ -159,7 +174,7 @@ export function planProject(project){
  return {stock:project.stock,operations,moves,warnings,stats:{cutLength,rapidLength,seconds,points:totalPoints}};
 }
 export function gcode(plan){
- const f=n=>Number(n.toFixed(4)).toString(),lines=['(GORDIX Studio2 | mm | XY origin lower-left | Z0 stock top)','G21','G90','G17','G94','M5'];let op=-1;
+ const f=n=>Number(n.toFixed(4)).toString(),lines=['(GORDIX Studio2 | mm | XY origin stock center | Z0 stock top; cutting Z negative)','G21','G90','G17','G94','M5'];let op=-1;
  for(const m of plan.moves){if(m.op!==op){const previous=op>=0?plan.operations[op].config:null;op=m.op;const c=plan.operations[op].config;lines.push('M5',`(Operation ${op+1}: ${c.mode}; tool diameter ${f(c.diameter)} mm)`,`G0 Z${f(c.safeZ)}`);
    if(previous&&((previous.toolId&&c.toolId&&previous.toolId!==c.toolId)||previous.diameter!==c.diameter||(previous.mode==='vcarve')!==(c.mode==='vcarve')||(c.mode==='vcarve'&&previous.angle!==c.angle)))lines.push('(Change tool and re-zero Z before resume)','M0');
    lines.push('M3');}
