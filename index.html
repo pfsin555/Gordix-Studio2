@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#ed6d3a"><title>GORDIX Studio2 · CNC 工作室</title><link rel="stylesheet" href="style.css"><script defer src="vendor/three.min.js"></script><script defer src="vendor/OrbitControls.js"></script><script type="module" src="src/app.js"></script></head>
+<body>
+<header><a class="brand" href="./"><span class="brandmark">G</span><span>GORDIX <b>Studio2</b><small>DESIGN TO MATERIAL</small></span></a><div class="header-note">單一畫布，從設計到加工。</div><nav><button id="newProject">新專案</button><button id="loadProject">開啟專案</button><button id="saveProject">儲存專案</button><button id="export" class="primary" disabled>匯出 G-code</button></nav></header>
+<main>
+<aside class="library">
+ <div class="section-heading"><h1>設計工作區</h1><span class="tag">CNC</span></div>
+ <section><h2>加入設計</h2><button id="upload" class="upload"><span class="plus">＋</span>上傳圖片 / SVG<small>支援多檔、拖放匯入</small></button><input id="files" type="file" accept=".svg,.png,.jpg,.jpeg,.bmp,.webp" multiple hidden>
+ <label class="inline">圖片黑白閾值<input id="threshold" type="number" min="1" max="254" value="160"></label>
+ <p class="hint">圖片會轉為黑色區域輪廓。SVG 保留向量；文字支援中文與本機字型。</p>
+ <label for="textValue">文字</label><textarea id="textValue" rows="2" placeholder="輸入你的設計">GORDIX</textarea><div class="row"><select id="font" aria-label="字型"><option value="sans-serif">黑體 / Sans</option><option value="serif">明體 / Serif</option><option value="monospace">等寬字</option></select><button id="addText">加入文字</button></div>
+ <div class="shapes"><button data-shape="rect">□<span>矩形</span></button><button data-shape="circle">○<span>圓形</span></button><button data-shape="star">☆<span>星形</span></button><button data-shape="line">╱<span>直線</span></button></div>
+ </section>
+ <section class="objects"><div class="section-heading"><h2>物件與工序</h2><span id="count">0</span></div><div id="itemList" class="item-list"></div><div class="row"><button id="duplicate" disabled>複製</button><button id="delete" disabled>刪除</button></div><p class="hint">每個物件可指定不同加工方式。槽與雕刻優先，外框切割最後執行。</p></section>
+ <footer><button id="demo">載入寬區 V 雕刻範例</button><a href="docs/USER_GUIDE.md" target="_blank" rel="noopener">使用說明</a><span>Studio2 / 2.0</span></footer>
+</aside>
+<div class="workspace">
+ <div class="toolbar"><div class="tabs" role="tablist" aria-label="檢視"><button id="designTab" role="tab" aria-selected="true">設計畫布</button><button id="resultTab" role="tab" aria-selected="false">3D 加工結果</button></div><div class="row"><button id="undo" title="復原 Ctrl+Z">復原</button><button id="redo" title="重做 Ctrl+Y">重做</button><button id="fit">適合視窗</button></div></div>
+ <div class="stage" id="stage"><div id="designView"><svg id="editor" role="img" aria-label="板材設計畫布" tabindex="0"><defs><pattern id="grid" width="10" height="10" patternUnits="userSpaceOnUse"><path d="M 10 0 L 0 0 0 10" fill="none" stroke="#dde4ea" stroke-width="0.25"/></pattern></defs><g id="drawing"></g></svg><div class="canvas-help">拖曳物件移動 · 滾輪縮放 · 數值精確定位</div></div><div id="resultView" hidden><div id="three"></div><div class="preview-controls"><label><input id="showPaths" type="checkbox"> 顯示刀路</label><span>拖曳旋轉 · 滾輪縮放 · 右鍵平移</span></div></div><div class="axis-label">原點：左下角 · Z0：板材表面 · mm</div></div>
+ <div class="statusbar"><span id="status" role="status" aria-live="polite">準備就緒</span><span id="dimensions"></span></div>
+ <div class="metrics"><div><small>切削距離</small><strong id="cutMetric">—</strong></div><div><small>空跑距離</small><strong id="rapidMetric">—</strong></div><div><small>預估加工時間</small><strong id="timeMetric">—</strong></div><div><small>3D 模擬網格</small><strong id="resolutionMetric">—</strong></div></div>
+ <div id="warnings" class="warnings" hidden></div>
+</div>
+<aside class="settings">
+ <section><div class="section-heading"><h2>加工板材</h2><span class="tag">mm</span></div><div class="fields three"><label>長 X<input id="stockWidth" type="number" min="1" max="2000" step="1" value="300"></label><label>寬 Y<input id="stockHeight" type="number" min="1" max="2000" step="1" value="200"></label><label>厚 Z<input id="stockThickness" type="number" min="0.1" max="2000" step="0.1" value="12"></label></div></section>
+ <section><h2 id="selectionTitle">物件設定</h2><fieldset id="objectSettings" disabled><label>名稱<input id="itemName" type="text" maxlength="80"></label><div class="fields"><label>中心 X<input id="itemX" type="number" step="0.1"></label><label>中心 Y<input id="itemY" type="number" step="0.1"></label><label>寬度<input id="itemWidth" type="number" min="0.1" max="2000" step="0.1"></label><label>高度<input id="itemHeight" type="number" min="0.1" max="2000" step="0.1"></label></div><label>旋轉角度<input id="itemRotation" type="number" step="1"></label></fieldset></section>
+ <section><div class="section-heading"><h2>加工方式</h2><span id="modeTag" class="tag">—</span></div><fieldset id="cutSettings" disabled>
+ <label>工序<select id="mode"><option value="outer">外框切割</option><option value="inner">內框切割</option><option value="pocket">槽加工</option><option value="vcarve">V 雕刻（含寬區清除）</option><option value="engrave">沿線雕刻</option></select></label>
+ <div class="fields"><label>刀具直徑 mm<input id="diameter" type="number" min="0.1" max="100" step="0.1"></label><label>最大深度 mm<input id="depth" type="number" min="0.01" step="0.1"></label><label>每層深度 mm<input id="stepdown" type="number" min="0.01" step="0.1"></label><label>安全高度 mm<input id="safeZ" type="number" min="1" max="100" step="0.5"></label></div>
+ <div id="vOptions"><label>V 刀夾角 °<input id="angle" type="number" min="10" max="170" step="1"></label><p class="hint" id="vHint"></p></div>
+ <div id="pocketOptions"><label>清除策略<select id="strategy"><option value="raster">自動方向往復掃描</option><option value="offset">等距 Offset 輪廓</option></select></label><label>道次 Offset / Stepover %<input id="stepover" type="number" min="5" max="90" step="1"></label><p class="hint" id="stepHint">相鄰刀路間距。數值越小，道次越密。</p></div>
+ <div class="fields"><label>切削進給 mm/min<input id="feed" type="number" min="1" max="30000" step="50"></label><label>下刀進給 mm/min<input id="plunge" type="number" min="1" max="10000" step="25"></label><label>主軸 RPM<input id="spindle" type="number" min="1" max="60000" step="500"></label><label>路徑精度 mm<input id="tolerance" type="number" min="0.03" max="2" step="0.01"></label></div>
+ </fieldset></section>
+ <div class="generate-box"><button id="generate" class="primary">產生刀路與 3D 結果</button><p>參數變更後請重新產生。預覽為取樣材質移除模擬；匯出前請檢查刀具與工件固定。</p></div>
+</aside>
+</main>
+<input id="projectFile" type="file" accept=".json,.gordix" hidden><dialog id="confirmDialog"><h2>建立新專案</h2><p>目前畫布將被清空。請先儲存需要保留的專案。</p><div class="row"><button id="cancelNew">取消</button><button id="confirmNew" class="primary">建立新專案</button></div></dialog>
+</body></html>

@@ -1,0 +1,44 @@
+# 整合檢視與實作
+
+## 檢視的來源
+
+| 專案 | 檢視版本 | 內容與採用方式 |
+| --- | --- | --- |
+| Gordix-studio | `58846eef487481efafca06a256fd5c6f7db6e867` | 檢視 CNC.html、vc.html、Gcodetrans.html 與其匯入／路徑／輸出。抽離 vc.html 的 Delaunay/Voronoi 中軸線實作、CNC.html 的 SVG 曲線展開；共用新路徑與輸出管線。 |
+| cubiio3_test | `37388ae347f7cbe05ea1d3c0b1b7a5624105d415` | 檢視多物件畫布、位置尺寸旋轉、文字本機字型、SVG 清理與影像匯入。採用中心座標的物件變換模型與 SVG 清理邏輯，重整為 CNC 物件及工序。沒有將裝置連線、韌體維護或雷射傳送混入 CNC。 |
+
+原專案是大型 HTML 內嵌腳本。新版為獨立入口與可測試模組，沒有以 iframe 拼接兩套工具。
+
+## 路徑調整
+
+- 原槽加工掃描在刀徑補償後又縮短部分掃描線端點；新版直接以補償區域求交、保留掃描跨度，再以輪廓修邊。奇偶拓樸處理孔洞及島嶼。
+- 往復掃描比較 X/Y 區段數；可替換為逐次內縮的等距清除。最近端點排序、封閉輪廓起點選擇、通過完整幾何裁切檢查的短距離連接可減少空跑。
+- 原 V 雕刻流程會因設計寬區超過配置可達範圍而中止。新版保留中軸變深度細節，並以有效切削寬對寬區做多道清除；增加使用者可調 offset。最大 Z 受指定深度與刀具幾何共同限制。
+- V 中軸路徑按原始輪廓重新取樣／檢查距離，避免只插值舊半徑造成越界。清除與細節共用分層管線。
+- 只允許板材內的刀具掃掠，拒絕非數值、過深、空工作、放不下刀徑或過量刀路。
+- 材質移除模擬直接使用 postprocessor 的 move 列表，平底刀與理想 V 刀有不同接觸高度。快速移動不移除材料。
+
+## 參考產品
+
+只參考公開文件中的工作流程與幾何原則，沒有複製 Kiri:Moto 或 VCarve 的程式碼。
+
+- [Kiri:Moto CAM operations](https://docs.grid.space/kiri-moto/CAM/ops/)：工序、清除與輪廓的拆分。
+- [Vectric V-Carve Toolpath](https://docs.vectric.com/docs/V12.5/VCarvePro/ENU/Help/form/VCarve%20Toolpath%20Creator/)：變深度 V 雕刻、限制深度與同一把 V 刀的寬區清除。
+- [Vectric Tool Database](https://docs.vectric.com/docs/V12.5/VCarveDesktop/ENU/Help/form/Tool%20Database/index.html)：分層深度與 V 刀 clearance stepover 的概念。
+
+## 模組
+
+| 檔案 | 職責 |
+| --- | --- |
+| src/app.js | 專案、物件操作、存取、復原、背景工作、匯出控制 |
+| src/importers.js | 安全 SVG、多圖匯入、文字／點陣輪廓、世界座標 |
+| src/svg-path.js | 原專案 SVG 路徑曲線展開 |
+| src/planner.js | 補償、區域清除、中軸整合、分層、排序、安全移動與 G-code |
+| src/vcarve.js | 原專案 Voronoi 中軸引擎 |
+| src/worker.js | 避免路徑規劃與模擬阻塞畫布；變更設計會取消舊工作 |
+| src/simulation.js | 刀具掃掠高度場 |
+| src/preview.js | 板材表面、底面、側面與刀路的 Three.js 顯示 |
+
+## 尚未宣稱支援
+
+不宣稱與商業 VCarve 或 Kiri:Moto 等效，也未進行實機切削驗證。仍可擴充：獨立平底刀清除＋V 刀精修、刀具資料庫、切割連接橋、進刀斜坡、餘料加工、非尖錐刀具、分刀輸出及控制器專用 postprocessor。現階段槽加工是幾何往復／等距清除，並非恆負載策略。
