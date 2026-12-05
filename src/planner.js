@@ -129,7 +129,7 @@ export function planProject(project){
    for(const p of shape.points){if(!Number.isFinite(p.x)||!Number.isFinite(p.y)||Math.abs(p.x)>10000||Math.abs(p.y)>10000)throw Error('圖形座標無效。');}
    (shape.closed?closed:open).push(shape.points);
   }
-  let loops=region(closed);const drills=[];
+  let loops=region(closed);const previewRegion=c.mode==='engrave'?[]:loops;const drills=[];
   if(['inner','pocket','vcarve'].includes(c.mode)){
    const candidates=loops.filter(loop=>area(loop)>0).map(loop=>({loop,circle:circularContour(loop)}));
    for(const {loop,circle}of candidates)if(circle&&Math.abs(circle.r*2-c.diameter)<=0.2001&&!loops.some(other=>other!==loop&&inside(other[0],[loop]))){
@@ -166,7 +166,7 @@ export function planProject(project){
   for(const s of strokes)for(const p of s.points){totalPoints++;if(totalPoints>500000)throw Error('路徑超過 50 萬點，請降低匯入精度或增加步距。');
    if(p.x-c.diameter/2<-project.stock.width/2-1e-5||p.y-c.diameter/2<-project.stock.height/2-1e-5||p.x+c.diameter/2>project.stock.width/2+1e-5||p.y+c.diameter/2>project.stock.height/2+1e-5){throw Error(`${item.name} 的刀具掃掠範圍超出板材，請調整位置或板材尺寸。`);}}
   const centerRegion=['pocket','vcarve','inner'].includes(c.mode)?offset(loops,-c.diameter/2):c.mode==='outer'?offset(loops,c.diameter/2):[];
-  operations.push({id:item.id,name:item.name,config:c,strokes,tabs,centerRegion});
+  operations.push({id:item.id,name:item.name,config:c,strokes,tabs,centerRegion,previewRegion});
  }
  if(!operations.length)throw Error('請先加入要加工的物件。');
  // Clear/engrave first, internal profiles next, outer release cuts last.

@@ -98,3 +98,12 @@
 - material.js 將等深掃掠重建為連通中心線，分批 ClipperOffset，避免每小線段反覆建立端點圓及布林聯集；非等深曲面仍用分段膠囊。
 - 每個工具段結尾的安全回原點包含在 plan.moves 與估時中；輸出檔頭 G21/G90，結尾獨立 Z／XY 快移，不附加 G17/G94/G91.1 或 M 指令。
 - 新增圓弧獨立解碼、橋位分層、鑽孔例外、精度輸出差異、Conventional／島嶼保護與逐刀回原點測試。效能數據見 README，重現入口 scripts/benchmark-paths.mjs。
+
+## 2.8 版快速預覽
+
+- preview-model.js 僅讀取 operations 的 final-depth strokes/config，無需 plan.moves；以受限顯示誤差簡化輪廓，保留 Z 跳變與尖角。每道輪廓仍在，分層進退刀不重算。
+- materialFromCuts 共用向量水線輸出。快速加工帶用 Square join/cap 或變寬四邊形，V／ball 的側向截面仍按角度／球半徑計算，因此保留 stepover scallops。端點方形近似不代表實際圓形刀具掃掠。
+- previewRegion 由原始加工區域建立遮罩，保護內孔及外加工成品；鑽孔例外保留實際刀徑，不裁回原始容差孔徑。遮罩同時作用於布林截面和高度查詢。快速帶空間索引採 sqrt(2) 半徑包圍方形端點。
+- 快速模型附帶淡咖啡色 passLines，僅顯示定深 pocket/V 清除道次，通孔無底面時不顯示。它們置於模型群組內，與紅綠 G-code 路徑獨立。
+- Worker 預設 fast，actual 保留既有實際刀具包絡模擬；可傳回既有 plan 只重建模型。模式存於偏好，不寫入加工專案或 G-code。
+- 新增無 moves 的預覽測試、V／球刀步距稜脊高度、平刀平底道次線、方端／圓端差異、島嶼／成品／橋高／鑽孔保護及不修改刀路測試；嵌入 Worker 與操作流程涵蓋兩模式重用。

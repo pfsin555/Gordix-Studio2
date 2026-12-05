@@ -12,9 +12,10 @@ import {messages,t,setLanguage,translateDOM,localizeError} from './i18n.js';
 const $=s=>document.querySelector(s),NS='http://www.w3.org/2000/svg',copy=o=>JSON.parse(JSON.stringify(o));
 const qaMode=new URLSearchParams(location.search).get('qa')==='1';
 const editKeys=['depth','stepdown','stepover','feed','tolerance','strategy','tabWidth','tabHeight'];
-let prefs={theme:'light',language:'zh'};
+let prefs={theme:'light',language:'zh',previewMode:'fast'};
 try{prefs={...prefs,...JSON.parse(localStorage.getItem('gordix-preferences')||'{}')};}catch{}
 if(!['light','dark'].includes(prefs.theme))prefs.theme='light';
+if(!['fast','actual'].includes(prefs.previewMode))prefs.previewMode='fast';
 if(!['zh','en','ja'].includes(prefs.language))prefs.language='zh';setLanguage(prefs.language);
 let library=defaultTools();try{const saved=JSON.parse(localStorage.getItem('gordix-tool-library')||'null');if(saved?.length&&saved.length<=100){const tools=saved.map(validateTool);if(tools.some(t=>t.type==='flat')&&tools.some(t=>t.type==='v'))library=tools;}}catch{}
 let state=newProject(library),history=[],future=[],plan=null,worker=null,job=0,preview=null,view='design',saveTimer,drag=null,editingTool=null,toolMessage='',generated=false;
@@ -38,7 +39,7 @@ function status(key,args={},type=''){currentStatus={key,args,type};updateStatus(
 function errorStatus(error){currentStatus={raw:typeof error==='string'?error:error.message,type:'error'};updateStatus();}
 function persist(){if(qaMode)return;clearTimeout(saveTimer);saveTimer=setTimeout(()=>{try{localStorage.setItem('gordix-studio2',JSON.stringify(state));localStorage.setItem('gordix-tool-library',JSON.stringify(state.tools));}catch{status('storageError',{},'error');}},300);}
 function checkpoint(){if(liveEdit){if(fieldCheckpoint)return;fieldCheckpoint=true;}history.push(copy(state));if(history.length>40)history.shift();future=[];}
-function dirty(){plan=null;generated=false;$('#export').disabled=true;$('#generate').disabled=false;$('#generate').textContent=t('generate');if(worker){worker.terminate();worker=null;job++;}$('#warnings').hidden=true;
+function dirty(){plan=null;generated=false;$('#export').disabled=true;$('#generate').disabled=false;$('#previewMode').disabled=false;$('#generate').textContent=t('generate');if(worker){worker.terminate();worker=null;job++;}$('#warnings').hidden=true;
  for(const id of ['cutMetric','rapidMetric','timeMetric','resolutionMetric'])$('#'+id).textContent='—';
  if(view==='result')setView('design');status('changed');persist();
 }
@@ -173,15 +174,18 @@ function endDrag(e){if(boxDrag){const box=boxDrag;boxDrag=null;if(e?.type!=='poi
 $('#editor').addEventListener('wheel',e=>{e.preventDefault();const svg=$('#editor'),p=pointer(e),v=svg.viewBox.baseVal,f=e.deltaY>0?1.12:0.89,w=Math.max(5,Math.min(6000,v.width*f)),ratio=w/v.width,h=v.height*ratio,py=state.stock.height/2-p.y,px=p.x+state.stock.width/2;svg.setAttribute('viewBox',[px+(v.x-px)*ratio,py+(v.y-py)*ratio,w,h].join(' '));draw();},{passive:false});
 new ResizeObserver(()=>draw()).observe($('#editor'));
 $('#designTab').onclick=()=>setView('design');$('#resultTab').onclick=()=>setView('result');$('#showPaths').onchange=$('#showModel').onchange=()=>preview?.setVisibility($('#showModel').checked,$('#showPaths').checked);
-$('#generate').onclick=()=>{
- if(worker)worker.terminate();plan=null;const id=++job;try{worker=createPathWorker();}catch(e){status('workerError',{error:e.message},'error');return;}$('#generate').disabled=true;$('#generate').textContent=t('generating');$('#export').disabled=true;status('planning',{},'busy');
- worker.onmessage=({data})=>{if(data.id!==job)return;if(data.phase){status('buildingPreview',{},'busy');return;}worker?.terminate();worker=null;$('#generate').disabled=false;if(data.error){plan=null;$('#generate').textContent=t('generate');errorStatus(data.error);return;}
+function generate({reusePlan=false}={}){
+ const previous=reusePlan?plan:null;if(worker)worker.terminate();plan=null;const id=++job;try{worker=createPathWorker();}catch(e){status('workerError',{error:e.message},'error');return;}$('#generate').disabled=true;$('#previewMode').disabled=true;$('#generate').textContent=t('generating');$('#export').disabled=true;status(previous?'buildingPreview':'planning',{},'busy');
+ worker.onmessage=({data})=>{if(data.id!==job)return;if(data.phase){status('buildingPreview',{},'busy');return;}worker?.terminate();worker=null;$('#generate').disabled=false;$('#previewMode').disabled=false;if(data.error){plan=null;$('#generate').textContent=t('generate');errorStatus(data.error);return;}
   plan=data.plan;generated=true;setView('result');try{preview?.show(plan,data.simulation);}catch(e){status('previewError',{error:localizeError(e.message)},'error');return;}
   $('#generate').textContent=t('regenerate');$('#export').disabled=false;$('#cutMetric').textContent=(plan.stats.cutLength/1000).toFixed(2)+' m';$('#rapidMetric').textContent=(plan.stats.rapidLength/1000).toFixed(2)+' m';$('#timeMetric').textContent=(plan.stats.seconds/60).toFixed(1)+' min';$('#resolutionMetric').textContent=data.simulation.cell.toFixed(2)+' mm';$('#warnings').hidden=false;renderWarnings();status('complete',{ops:plan.operations.length,points:plan.stats.points.toLocaleString()});
  };
- worker.onerror=e=>{worker?.terminate();worker=null;$('#generate').disabled=false;$('#generate').textContent=t('generate');status('workerError',{error:e.message},'error');};
- worker.postMessage({id,progress:true,project:{stock:copy(state.stock),items:machiningItems(state.items,itemName)}});
-};
+ worker.onerror=e=>{worker?.terminate();worker=null;$('#generate').disabled=false;$('#previewMode').disabled=false;$('#generate').textContent=t('generate');status('workerError',{error:e.message},'error');};
+ worker.postMessage({id,progress:true,previewMode:prefs.previewMode,...(previous?{plan:previous}:{project:{stock:copy(state.stock),items:machiningItems(state.items,itemName)}})});
+}
+$('#generate').onclick=()=>generate();
+$('#previewMode').value=prefs.previewMode;
+$('#previewMode').onchange=e=>{prefs.previewMode=e.target.value;preferences();if(plan)generate({reusePlan:true});};
 function download(name,content,type){const url=URL.createObjectURL(new Blob([content],{type})),a=document.createElement('a');a.href=url;a.download=name;a.hidden=true;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);}
 $('#export').onclick=()=>{if(!plan)return;const files=toolPrograms(plan);if(files.length===1){download(files[0].name,files[0].content,'text/plain');status('exported');return;}const list=$('#programList');list.replaceChildren();for(const file of files){const row=document.createElement('div');row.className='program-row';const text=document.createElement('span');text.textContent=file.name+' · '+(state.tools.find(tool=>tool.id===file.toolId)?toolName(state.tools.find(tool=>tool.id===file.toolId)):file.type+' '+file.diameter+' mm')+' · '+t('operationCount',{n:file.operations});const button=document.createElement('button');button.textContent=t('download');button.onclick=()=>download(file.name,file.content,'text/plain');row.append(text,button);list.append(row);}$('#programDialog').showModal();};
 $('#closePrograms').onclick=()=>$('#programDialog').close();$('#downloadPrograms').onclick=()=>{if(plan){download('gordix-tool-programs.zip',programsZip(toolPrograms(plan)),'application/zip');status('exported');}};

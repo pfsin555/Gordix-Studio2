@@ -18,7 +18,7 @@ export class Preview{
    for(const face of T.ShapeUtils.triangulateShape(outer,holes))callback(points[face[0]],points[face[1]],points[face[2]]);
   }
   for(const shape of sim.stockFaces)faces(shape,(a,b,c)=>tri(beige,{...a,z:0},{...b,z:0},{...c,z:0}));
-  const index=envelopeIndex(sim.cuts||[]);let triangles=0;
+  const index=envelopeIndex(sim.cuts||[],sim.masks||[]);let triangles=0;
   for(const surface of sim.surfaces){
    function refine(a,b,c,depth=0){if([a,b,c].every(p=>p.z<=bottom+1e-6))return;
     const p={x:(a.x+b.x+c.x)/3,y:(a.y+b.y+c.y)/3},z=Math.max(-surface.hi,Math.min(-surface.lo,heightAt(index,p.x,p.y,bottom)));
@@ -32,8 +32,9 @@ export class Preview{
   this.model=new T.Group();this.group.add(this.model);
   const mesh=(positions,color,smooth=false)=>{if(!positions.length)return;const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));geometry.computeVertexNormals();
    if(smooth){const normals=geometry.attributes.normal.array,map=new Map();for(let i=0;i<positions.length;i+=3){const key=positions.slice(i,i+3).map(v=>Math.round(v*10000)).join(',');let n=map.get(key);if(!n){n=[0,0,0,[]];map.set(key,n);}n[0]+=normals[i];n[1]+=normals[i+1];n[2]+=normals[i+2];n[3].push(i);}for(const n of map.values()){const length=Math.hypot(n[0],n[1],n[2])||1;for(const i of n[3]){normals[i]=n[0]/length;normals[i+1]=n[1]/length;normals[i+2]=n[2]/length;}}}
-   this.model.add(new T.Mesh(geometry,new T.MeshStandardMaterial({color,roughness:0.85,side:T.DoubleSide})));
+   const material=new T.MeshStandardMaterial({color,roughness:0.85,side:T.DoubleSide});if(positions===brown&&sim.passLines?.length){material.polygonOffset=true;material.polygonOffsetFactor=1;material.polygonOffsetUnits=1;}this.model.add(new T.Mesh(geometry,material));
   };mesh(beige,0xd8c3a1);mesh(brown,0x67452c,sim.curved);mesh(walls,0x67452c);
+  if(sim.passLines?.length){const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.Float32BufferAttribute(sim.passLines,3));const lines=new T.LineSegments(geometry,new T.LineBasicMaterial({color:0xb58b67,transparent:true,opacity:0.32,depthTest:true,depthWrite:false}));lines.renderOrder=2;this.model.add(lines);}
   this.paths=new T.Group();const segments=pathSegments(plan.moves);for(const kind of ['cutting','rapid']){if(!segments[kind].length)continue;const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.Float32BufferAttribute(segments[kind],3));const lines=new T.LineSegments(geometry,new T.LineBasicMaterial({color:PATH_COLORS[kind],depthTest:false,transparent:true,opacity:0.9}));lines.renderOrder=kind==='rapid'?11:10;this.paths.add(lines);}this.group.add(this.paths);
   this.stock=plan.stock;this.setVisibility(document.querySelector('#showModel')?.checked!==false,!!document.querySelector('#showPaths')?.checked);this.home();
  }
