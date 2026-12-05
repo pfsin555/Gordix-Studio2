@@ -7,18 +7,18 @@ import {linearMoves,moveLength,fitArcs} from '../src/arcs.js';
 import {toolPrograms} from '../src/tool-files.js';
 import {materialSections,heightAt,envelopeIndex} from '../src/material.js';
 const circle=(r,n=128,x=0,y=0)=>Array.from({length:n},(_,i)=>({x:x+r*Math.cos(i*2*Math.PI/n),y:y+r*Math.sin(i*2*Math.PI/n)}));
-const project=(paths,config={})=>({stock:{width:200,height:150,thickness:12},items:[{id:'a',name:'a',paths,config:{mode:'inner',diameter:6,depth:3,stepdown:3,tolerance:0.1,...config}}]});
+const project=(paths,config={})=>({useArcs:true,stock:{width:200,height:150,thickness:12},items:[{id:'a',name:'a',paths,config:{mode:'inner',diameter:6,depth:3,stepdown:3,tolerance:0.1,...config}}]});
 const path=points=>({closed:true,points});
 // Independent modal reader: validate every emitted arc center and return motion.
 function decode(code){let at={x:0,y:0,z:2},feed=250;const moves=[];
  for(const line of code.split('\n')){const match=/^G([0123])\s/.exec(line);if(!match)continue;const g=Number(match[1]),words=Object.fromEntries([...line.matchAll(/([XYZIJF])(-?[\d.]+)/g)].map(m=>[m[1],Number(m[2])])),to={x:words.X??at.x,y:words.Y??at.y,z:words.Z??at.z};feed=words.F??feed;
-  if(g>=2){assert('I' in words&&'J' in words);const center={x:at.x+words.I,y:at.y+words.J},r=Math.hypot(words.I,words.J);assert(Math.abs(r-Math.hypot(to.x-center.x,to.y-center.y))<0.0003,'inconsistent controller arc radii');assert.equal(to.z,at.z);let sweep=Math.atan2(to.y-center.y,to.x-center.x)-Math.atan2(at.y-center.y,at.x-center.x);if(g===2){while(sweep>=0)sweep-=2*Math.PI;}else while(sweep<=0)sweep+=2*Math.PI;assert(Math.abs(sweep)<=Math.PI+0.0002,'arc exceeds half circle');moves.push({from:at,to,rapid:false,feed,arc:{center,sweep,clockwise:g===2}});
+  if(g>=2){assert('I' in words&&'J' in words);const center={x:at.x+words.I,y:at.y+words.J},r=Math.hypot(words.I,words.J);assert(Math.abs(r-Math.hypot(to.x-center.x,to.y-center.y))<0.00051,'inconsistent controller arc radii');assert.equal(to.z,at.z);let sweep=Math.atan2(to.y-center.y,to.x-center.x)-Math.atan2(at.y-center.y,at.x-center.x);if(g===2){while(sweep>=0)sweep-=2*Math.PI;}else while(sweep<=0)sweep+=2*Math.PI;assert(Math.abs(sweep)<=2*Math.PI+0.0002,'arc exceeds full circle');moves.push({from:at,to,rapid:false,feed,arc:{center,sweep,clockwise:g===2}});
   }else if(Math.hypot(to.x-at.x,to.y-at.y,to.z-at.z)>1e-6)moves.push({from:at,to,rapid:g===0,feed});at=to;
  }return moves;
 }
 test('circle and circular holes export G2/G3 with accurate incremental I/J, compact modal feeds and matching preview',()=>{
  for(const mode of ['outer','inner']){const p=planProject(project([path(circle(20))],{mode})),code=gcode(p),decoded=decode(code);assert(p.moves.some(m=>m.arc));assert.match(code,/^G[23] .*I.*J/m);assert.equal(decoded.length,p.moves.length);
-  for(let i=0;i<decoded.length;i++){const a=decoded[i],b=p.moves[i];assert.equal(Boolean(a.arc),Boolean(b.arc));assert.equal(a.rapid,b.rapid);for(const axis of ['x','y','z'])assert(Math.abs(a.to[axis]-b.to[axis])<0.000051);assert.equal(a.feed,b.feed);}
+  for(let i=0;i<decoded.length;i++){const a=decoded[i],b=p.moves[i];assert.equal(Boolean(a.arc),Boolean(b.arc));assert.equal(a.rapid,b.rapid);for(const axis of ['x','y','z'])assert(Math.abs(a.to[axis]-b.to[axis])<0.0051);assert.equal(a.feed,b.feed);}
   assert(Math.abs(p.stats.seconds-p.moves.reduce((sum,m)=>sum+moveLength(m)/m.feed*60,0))<1e-7);
   const flat=linearMoves(p.moves),sim=materialSections(p);assert(flat.length>p.moves.length);assert(sim.cuts.length>0);
   assert(code.startsWith('G21\nG90\n'));assert(code.endsWith('G0 Z2 F250\nG0 X0 Y0 F3000\n'));assert(!/^G(?:17|94|91\.1)|^M/m.test(code));

@@ -1,9 +1,11 @@
 import {defaultTools,validateTool,machineConfig,applyTool,toolForMode,toolCompatible,stockValid} from './config.js';
-export function newProject(tools=defaultTools()){return {version:5,origin:'center',stock:{width:300,height:200,thickness:12},items:[],tools:tools.map(t=>({...t})),selected:null,selection:[]};}
+export function newProject(tools=defaultTools()){return {version:5,origin:'center',splitOperations:false,useArcs:false,stock:{width:300,height:200,thickness:12},items:[],tools:tools.map(t=>({...t})),selected:null,selection:[]};}
 export function readProject(p){
  if(!p||![2,3,4,5].includes(p.version)||!Array.isArray(p.items)||p.items.length>200)throw Error('invalidProject');
  if(!stockValid(p.stock))throw Error('invalidStock');
  const result=newProject(p.tools?.length?p.tools.map(validateTool):defaultTools());
+ if(p.splitOperations!==undefined&&typeof p.splitOperations!=='boolean')throw Error('invalidProject');result.splitOperations=p.splitOperations===true;
+ if(p.useArcs!==undefined&&typeof p.useArcs!=='boolean')throw Error('invalidProject');result.useArcs=p.useArcs===true;
  const ids=new Set();for(const t of result.tools){if(ids.has(t.id))throw Error('invalidTool');ids.add(t.id);}
  if(!result.tools.some(t=>t.type==='flat')||!result.tools.some(t=>t.type==='v')||result.tools.length>100)throw Error('invalidTool');
  result.stock={...p.stock};ids.clear();

@@ -107,3 +107,11 @@
 - 快速模型附帶淡咖啡色 passLines，僅顯示定深 pocket/V 清除道次，通孔無底面時不顯示。它們置於模型群組內，與紅綠 G-code 路徑獨立。
 - Worker 預設 fast，actual 保留既有實際刀具包絡模擬；可傳回既有 plan 只重建模型。模式存於偏好，不寫入加工專案或 G-code。
 - 新增無 moves 的預覽測試、V／球刀步距稜脊高度、平刀平底道次線、方端／圓端差異、島嶼／成品／橋高／鑽孔保護及不修改刀路測試；嵌入 Worker 與操作流程涵蓋兩模式重用。
+
+## 2.9 版即時預覽、分檔與圓弧控制
+
+- app.js 的加工參數 dirty({autoPreview:true}) 保留 result view，立即失效 plan/export，180 ms debounce 後以最新 state 呼叫 Worker。worker termination + job ID 防止過期結果覆蓋；自動重建使用 preserveCamera，文字 G-code 僅於 export 呼叫。首次點 Preview 可啟動運算；若使用者已切回設計，自動結果不搶回3D。
+- 排序 V0 / engrave1 / pocket2 / inner3 / outer4；splitOperations 決定每工序或工具段結尾的回原點 moves。toolPrograms 僅合併連續同 toolKey，split 時每 op 一檔，保留逐檔安全入口與 footer。旗標以 schema5 的相容選項持久化，不提升專案版本。
+- useArcs 預設 false：直接 bounded simplifyMoves，無 G2/G3。true：fit/simplify/merge，旋向與 Z/feed/op 分界保留。圓弧合併用 WeakMap 保留原始驗證樣本，避免多次合併累加誤差。完整圓改由三等分點擬合；真圓選原有頂點作入口，避免長弦投影點破壞大圓擬合。
+- I/J 按兩位小數起點計算，在鄰近 0.01 mm 圓心格點中選擇最大偏差最小、兩端半徑差 ≤0.0005 mm 的解。非真圓合併同時考慮徑向誤差與弦高，外加 0.0071 mm 端點取整預留，總誤差 <0.1 mm。採樣足夠且徑向誤差近零的真圓重建不受原始取樣長弦限制；大幅偏離的32邊形不可因此誤轉為圓。
+- 新測試涵蓋家具尺度整圓單一指令、G1 精度與檔案縮減、兩位小數、部分圓弧取整後半徑校驗、原始樣本誤差、同刀合併／逐工序安全回程、gx旗標及連續輸入／失敗恢復／預覽與匯出同步。

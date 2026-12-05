@@ -9,7 +9,7 @@ const fixtures=[
  {name:'wide V clearing',mode:'vcarve',diameter:6,loops:[[{x:-45,y:-30},{x:45,y:-30},{x:45,y:30},{x:-45,y:30}]]}
 ];
 for(const fixture of fixtures){
- const input={stock:{width:120,height:100,thickness:12},items:[{id:'a',name:'a',paths:fixture.loops.map(points=>({closed:true,points})),config:{mode:fixture.mode,diameter:fixture.diameter,depth:3,stepdown:3,stepover:35,tolerance:1,strategy:'offset'}}]},runs=[];
+ const input={useArcs:true,stock:{width:120,height:100,thickness:12},items:[{id:'a',name:'a',paths:fixture.loops.map(points=>({closed:true,points})),config:{mode:fixture.mode,diameter:fixture.diameter,depth:3,stepdown:3,stepover:35,tolerance:1,strategy:'offset'}}]},runs=[];
  for(let i=0;i<3;i++){const start=performance.now(),plan=planProject(input),planned=performance.now();materialSections(plan);const simulated=performance.now(),fast=fastPreview(plan);runs.push({planningMs:Math.round(planned-start),previewMs:Math.round(simulated-planned),fastPreviewMs:Math.round(performance.now()-simulated),displaySegments:fast.cuts.length,cutMm:Math.round(plan.stats.cutLength),moves:plan.moves.length,arcs:plan.moves.filter(m=>m.arc).length});}
  console.log(JSON.stringify({fixture:fixture.name,runs}));
 }

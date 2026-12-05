@@ -23,15 +23,15 @@ export function offset(loops,delta){
  const C=globalThis.ClipperLib,c=new C.ClipperOffset(2,0.01*S),out=[];
  c.AddPaths(ints(loops),C.JoinType.jtRound,C.EndType.etClosedPolygon);c.Execute(out,delta*S);return floats(out);
 }
-export function nearest(strokes,start={x:0,y:0},preserveOrder=false){
- const todo=strokes.map(s=>({...s,points:s.points.slice()})),pending=new Set(strokes.map(s=>s.orderId)),out=[];let at=start;
+export function nearest(strokes,start={x:0,y:0},preserveOrder=false,snapCircles=false){
+ const todo=strokes.map(s=>({...s,points:s.points.slice(),circleEntry:snapCircles&&s.closed&&!!circularContour(s.points)})),pending=new Set(strokes.map(s=>s.orderId)),out=[];let at=start;
  while(todo.length){let best=Infinity,bi=0,bj=0,bt=0,rev=false;
   for(let i=0;i<(preserveOrder?1:todo.length);i++){
    const s=todo[i],p=s.points;
    if(s.parents?.some(id=>pending.has(id)))continue;
    for(let j=0;j<p.length;j++){
     if(!s.closed&&j!==0&&j!==p.length-1)continue;
-    const a=p[j],b=s.closed?p[(j+1)%p.length]:a,dx=b.x-a.x,dy=b.y-a.y,den=dx*dx+dy*dy,t=den?Math.max(0,Math.min(1,((at.x-a.x)*dx+(at.y-a.y)*dy)/den)):0;
+    const a=p[j],b=s.closed?p[(j+1)%p.length]:a,dx=b.x-a.x,dy=b.y-a.y,den=dx*dx+dy*dy,t=den&&!s.circleEntry?Math.max(0,Math.min(1,((at.x-a.x)*dx+(at.y-a.y)*dy)/den)):0;
     const d=Math.hypot(at.x-a.x-t*dx,at.y-a.y-t*dy);if(d<best){best=d;bi=i;bj=j;bt=t;rev=!s.closed&&j>0;}
    }
   }
@@ -40,7 +40,7 @@ export function nearest(strokes,start={x:0,y:0},preserveOrder=false){
    if(bt>EPS&&bt<1-EPS){const entry={x:a.x+(b.x-a.x)*bt,y:a.y+(b.y-a.y)*bt};if(a.z!==undefined&&b.z!==undefined)entry.z=a.z+(b.z-a.z)*bt;s.points=[entry,...s.points.slice(bj+1),...s.points.slice(0,bj+1)];}
    else {if(bt>=1-EPS)bj=(bj+1)%s.points.length;s.points=s.points.slice(bj).concat(s.points.slice(0,bj));}
   }else if(rev)s.points.reverse();
-  if(s.closed)s.points.push({...s.points[0]});out.push(s);at=s.points.at(-1);
+  if(s.closed)s.points.push({...s.points[0]});delete s.circleEntry;out.push(s);at=s.points.at(-1);
  }return out;
 }
 // Clip scanlines against the already compensated region. Each disconnected interval retracts.
@@ -77,7 +77,7 @@ export function pocket(loops,cfg){
   }
  // Link roughing and finishing at cutting depth within each connected region.
  // The first offset already machines the finished wall; avoid repeating it.
- return joinClearing(nearest(rough),work);
+ return joinClearing(nearest(rough,{x:0,y:0},false,cfg.useArcs),work);
 }
 // Visibility routing stays inside the compensated domain, including around islands.
 // A separate connected region remains a separate stroke and retracts safely.
@@ -124,7 +124,7 @@ function validateConfig(c,stock){
 export function planProject(project){
  validateStock(project.stock);const operations=[],warnings=[];let totalPoints=0;
  for(const item of project.items.filter(i=>i.enabled!==false)){
-  const c=machineConfig(item.config);validateConfig(c,project.stock);const closed=[],open=[];
+  const c=machineConfig({...item.config,useArcs:project.useArcs===true});validateConfig(c,project.stock);const closed=[],open=[];
   for(const shape of item.paths){if(shape.points.length<2)continue;
    for(const p of shape.points){if(!Number.isFinite(p.x)||!Number.isFinite(p.y)||Math.abs(p.x)>10000||Math.abs(p.y)>10000)throw Error('圖形座標無效。');}
    (shape.closed?closed:open).push(shape.points);
@@ -140,11 +140,11 @@ export function planProject(project){
   let strokes=[];
   if(c.mode==='pocket')strokes=pocket(loops,c);
   else if(c.mode==='vcarve')strokes=vcarve(loops,c);
-  else if(c.mode==='engrave')strokes=nearest([...loops.map(points=>({points,closed:true})),...open.map(points=>({points,closed:false}))]);
+  else if(c.mode==='engrave')strokes=nearest([...loops.map(points=>({points,closed:true})),...open.map(points=>({points,closed:false}))],{x:0,y:0},false,c.useArcs);
   else{
    const paths=offset(loops,(c.mode==='outer'?1:-1)*c.diameter/2);
    paths.sort((a,b)=>Math.abs(area(a))-Math.abs(area(b)));
-   strokes=nearest(paths.map(points=>({points,closed:true})),{x:0,y:0},true);
+   strokes=nearest(paths.map(points=>({points,closed:true})),{x:0,y:0},true,c.useArcs);
   }
   strokes.push(...nearest(drills));
   const tabs=[];
@@ -169,8 +169,8 @@ export function planProject(project){
   operations.push({id:item.id,name:item.name,config:c,strokes,tabs,centerRegion,previewRegion});
  }
  if(!operations.length)throw Error('請先加入要加工的物件。');
- // Clear/engrave first, internal profiles next, outer release cuts last.
- const rank={pocket:0,vcarve:0,engrave:0,inner:1,outer:2};operations.sort((a,b)=>rank[a.config.mode]-rank[b.config.mode]);
+ // V-carve first, line engraving next, then pockets, internal holes and release cuts.
+ const rank={vcarve:0,engrave:1,pocket:2,inner:3,outer:4};operations.sort((a,b)=>rank[a.config.mode]-rank[b.config.mode]);
  const moves=[];let at={x:0,y:0,z:MACHINE.safeZ},cutLength=0,rapidLength=0,seconds=0;
  function move(p,rapid,feed,op,footer=false){const d=Math.hypot(p.x-at.x,p.y-at.y,p.z-at.z);if(d<EPS)return;
   const actualFeed=rapid?rapidFeed(at,p):feed;moves.push({from:at,to:p,rapid,feed:actualFeed,op,...(footer?{footer:true}:{})});if(rapid)rapidLength+=d;else cutLength+=d;seconds+=d/actualFeed*60;at=p;}
@@ -190,7 +190,7 @@ export function planProject(project){
     for(const p of pts.slice(1)){const z=Math.max(p.z??-c.depth,-level),plunge=Math.hypot(p.x-at.x,p.y-at.y)<EPS&&z<at.z;move({x:p.x,y:p.y,z},false,plunge?MACHINE.plunge:c.feed,oi);}
     previousStroke=s;previousLayer=layer;
   }
-  const endProgram=oi===operations.length-1||toolKey(c)!==toolKey(operations[oi+1].config);
+  const endProgram=project.splitOperations===true||oi===operations.length-1||toolKey(c)!==toolKey(operations[oi+1].config);
   move({...at,z:c.safeZ},true,0,oi,endProgram);
   if(endProgram)move({x:0,y:0,z:c.safeZ},true,0,oi,true);
  }
@@ -199,14 +199,14 @@ export function planProject(project){
   if(!gates.has(oi))gates.set(oi,containmentGate(offset(op.centerRegion,op.config.mode==='outer'?-0.0002:0.0002),op.config.mode==='outer'));
   return gates.get(oi)(a,b);
  }
- const optimized=fitArcs(simplifyMoves(fitArcs(moves),operations,permitted));cutLength=0;rapidLength=0;seconds=0;
+ const optimized=project.useArcs===true?fitArcs(simplifyMoves(fitArcs(moves),operations,permitted)):simplifyMoves(moves,operations,permitted);cutLength=0;rapidLength=0;seconds=0;
  for(const m of optimized){const length=moveLength(m);if(m.rapid)rapidLength+=length;else cutLength+=length;seconds+=length/m.feed*60;}
- return {stock:project.stock,operations,moves:optimized,warnings,stats:{cutLength,rapidLength,seconds,points:totalPoints}};
+ return {stock:project.stock,splitOperations:project.splitOperations===true,useArcs:project.useArcs===true,operations,moves:optimized,warnings,stats:{cutLength,rapidLength,seconds,points:totalPoints}};
 }
 export const toolKey=c=>[c.toolId||'',c.mode==='vcarve'?'v':c.toolType||'flat',c.diameter,c.mode==='vcarve'?c.angle:0].join('|');
 export function gcode(plan){
  if(new Set(plan.operations.map(op=>toolKey(op.config))).size>1)throw Error('splitToolPrograms');
- const f=n=>Number(n.toFixed(4)).toString(),lines=['G21','G90'];let op=-1,position={x:null,y:null,z:null},feed=null;
+ const f=n=>Number(n.toFixed(2)).toString(),lines=['G21','G90'];let op=-1,position={x:null,y:null,z:null},feed=null;
  for(const m of plan.moves){if(m.footer)continue;if(m.op!==op){op=m.op;const c=plan.operations[op].config;lines.push(`(Operation ${op+1}: ${c.mode}; tool diameter ${f(c.diameter)} mm)`,`G0 Z${f(c.safeZ)} F${f(MACHINE.rapidZ)}`);
    position={x:null,y:null,z:f(c.safeZ)};feed=f(MACHINE.rapidZ);}
   if(!m.rapid&&(position.x===null||position.y===null)){lines.push(`G0 X${f(m.from.x)} Y${f(m.from.y)} F${MACHINE.rapid}`);position.x=f(m.from.x);position.y=f(m.from.y);feed=f(MACHINE.rapid);}

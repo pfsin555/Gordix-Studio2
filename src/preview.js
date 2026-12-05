@@ -11,7 +11,7 @@ export class Preview{
  clear(){this.group.traverse(o=>{o.geometry?.dispose();if(Array.isArray(o.material))o.material.forEach(m=>m.dispose());else o.material?.dispose();});this.group.clear();this.paths=null;this.model=null;}
  setTheme(theme){this.scene.background.set(theme==='dark'?'#111a25':'#e5ebf1');this.render();}
  setVisibility(model,paths){if(this.model)this.model.visible=model;if(this.paths)this.paths.visible=paths;this.render();}
- show(plan,simulation){
+ show(plan,simulation,{preserveCamera=false}={}){
   this.clear();const T=this.T,{width:w,height:h,thickness:t}=plan.stock,sim=simulation,beige=[],brown=[],walls=[],bottom=-t;
   const tri=(out,a,b,c)=>out.push(a.x,a.y,a.z,b.x,b.y,b.z,c.x,c.y,c.z);
   function faces(shape,callback){const points=[shape.outer,...shape.holes].flat(),outer=shape.outer.map(p=>new T.Vector2(p.x,p.y)),holes=shape.holes.map(L=>L.map(p=>new T.Vector2(p.x,p.y)));
@@ -36,7 +36,7 @@ export class Preview{
   };mesh(beige,0xd8c3a1);mesh(brown,0x67452c,sim.curved);mesh(walls,0x67452c);
   if(sim.passLines?.length){const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.Float32BufferAttribute(sim.passLines,3));const lines=new T.LineSegments(geometry,new T.LineBasicMaterial({color:0xb58b67,transparent:true,opacity:0.32,depthTest:true,depthWrite:false}));lines.renderOrder=2;this.model.add(lines);}
   this.paths=new T.Group();const segments=pathSegments(plan.moves);for(const kind of ['cutting','rapid']){if(!segments[kind].length)continue;const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.Float32BufferAttribute(segments[kind],3));const lines=new T.LineSegments(geometry,new T.LineBasicMaterial({color:PATH_COLORS[kind],depthTest:false,transparent:true,opacity:0.9}));lines.renderOrder=kind==='rapid'?11:10;this.paths.add(lines);}this.group.add(this.paths);
-  this.stock=plan.stock;this.setVisibility(document.querySelector('#showModel')?.checked!==false,!!document.querySelector('#showPaths')?.checked);this.home();
+  this.stock=plan.stock;this.setVisibility(document.querySelector('#showModel')?.checked!==false,!!document.querySelector('#showPaths')?.checked);if(!preserveCamera)this.home();
  }
  blank(stock){const {width:w,height:h}=stock,outer=[{x:-w/2,y:-h/2},{x:w/2,y:-h/2},{x:w/2,y:h/2},{x:-w/2,y:h/2}],shape={outer,holes:[]};this.show({stock,moves:[]},{stockFaces:[shape],bottomFaces:[shape],surfaces:[],walls:[],cuts:[],curved:false});}
  home(){if(!this.stock)return;const d=Math.max(this.stock.width,this.stock.height,this.stock.thickness*2);this.controls.target.set(0,0,-this.stock.thickness/3);this.camera.position.set(d*0.9,-d*1.1,d*1.2);this.controls.update();this.render();}

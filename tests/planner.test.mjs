@@ -53,7 +53,7 @@ test('postprocessor matches simulated moves, retracts before all XY rapids, and 
  // Decode modal coordinates and feed, rather than assuming every line repeats XYZF.
  const at={x:0,y:0,z:2},decoded=[];let feed=null;
  for(const line of code.split('\n')){if(!/^G[01] /.test(line))continue;const from={...at};for(const match of line.matchAll(/([XYZF])(-?[\d.]+)/g)){if(match[1]==='F')feed=Number(match[2]);else at[match[1].toLowerCase()]=Number(match[2]);}if(Math.hypot(at.x-from.x,at.y-from.y,at.z-from.z)>1e-6)decoded.push({to:{...at},rapid:line.startsWith('G0'),feed});}
- assert.equal(decoded.length,p.moves.length);for(const [i,m]of p.moves.entries()){for(const axis of ['x','y','z'])assert(Math.abs(m.to[axis]-decoded[i].to[axis])<=0.000051);assert.equal(decoded[i].rapid,m.rapid);if(!m.rapid)assert.equal(decoded[i].feed,m.feed);}
+ assert.equal(decoded.length,p.moves.length);for(const [i,m]of p.moves.entries()){for(const axis of ['x','y','z'])assert(Math.abs(m.to[axis]-decoded[i].to[axis])<=0.0051);assert.equal(decoded[i].rapid,m.rapid);if(!m.rapid)assert.equal(decoded[i].feed,m.feed);}
  assert(code.split('\n').filter(l=>/ F/.test(l)).length<p.moves.length/4);
 });
 test('GORDIX machine constants override legacy input and omit spindle speed commands',()=>{

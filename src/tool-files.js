@@ -1,9 +1,9 @@
 import {gcode,toolKey} from './planner.js';
 export function toolPrograms(plan){
- const runs=[];for(let i=0;i<plan.operations.length;i++){const op=plan.operations[i],last=runs.at(-1);if(last?.key===toolKey(op.config))last.indices.push(i);else runs.push({key:toolKey(op.config),indices:[i],config:op.config});}
+ const runs=[];for(let i=0;i<plan.operations.length;i++){const op=plan.operations[i],last=runs.at(-1);if(!plan.splitOperations&&last?.key===toolKey(op.config))last.indices.push(i);else runs.push({key:toolKey(op.config),indices:[i],config:op.config});}
  return runs.map((run,index)=>{const remap=new Map(run.indices.map((old,i)=>[old,i])),moves=plan.moves.filter(m=>remap.has(m.op)).map(m=>({...m,op:remap.get(m.op)})),c=run.config;
   if(moves.length)moves.unshift({from:{x:0,y:0,z:2},to:{x:moves[0].from.x,y:moves[0].from.y,z:2},rapid:true,feed:0,op:0});
-  const type=c.toolType==='v'||c.mode==='vcarve'?'V'+c.angle:c.toolType==='ball'?'ball':'flat',name=String(index+1).padStart(2,'0')+'_'+type+'_'+c.diameter+'mm.nc';
+  const type=c.toolType==='v'||c.mode==='vcarve'?'V'+c.angle:c.toolType==='ball'?'ball':'flat',name=String(index+1).padStart(2,'0')+'_'+(plan.splitOperations?c.mode+'_':'')+type+'_'+c.diameter+'mm.nc';
   const content=gcode({...plan,operations:run.indices.map(i=>plan.operations[i]),moves});return {name,content,toolId:c.toolId,diameter:c.diameter,type,operations:run.indices.length};
  });
 }
