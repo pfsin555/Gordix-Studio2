@@ -8,10 +8,10 @@ export function prepareCuts(plan){
   const cfg=plan.operations[m.op].config,kind=cfg.toolType==='ball'?'ball':cfg.mode==='vcarve'?'v':'flat';
   let a={...m.from},b={...m.to};if(Math.hypot(a.x-b.x,a.y-b.y)<EPS){a.z=b.z=Math.min(a.z,b.z);}
   if(a.x>b.x||(a.x===b.x&&a.y>b.y)){const t=a;a=b;b=t;}
-  const key=[kind,cfg.diameter,cfg.angle,a.x,a.y,b.x,b.y].map(v=>typeof v==='number'?Math.round(v*10000):v).join('/');
+  const key=[cfg.mode,kind,cfg.diameter,cfg.angle,a.x,a.y,b.x,b.y].map(v=>typeof v==='number'?Math.round(v*10000):v).join('/');
   const old=seen.get(key);if(old&&old.a.z<=a.z+EPS&&old.b.z<=b.z+EPS)continue;
   if(old&&a.z<=old.a.z+EPS&&b.z<=old.b.z+EPS){old.a=a;old.b=b;continue;}
-  const c={a,b,kind,r:cfg.diameter/2,tan:Math.tan(cfg.angle*Math.PI/360)};cuts.push(c);seen.set(key,c);
+  const c={a,b,mode:cfg.mode,kind,r:cfg.diameter/2,tan:Math.tan(cfg.angle*Math.PI/360)};cuts.push(c);seen.set(key,c);
  }return cuts;
 }
 function inMask(x,y,mask){let hit=false;for(const loop of mask.loops)for(let i=0,j=loop.length-1;i<loop.length;j=i++){

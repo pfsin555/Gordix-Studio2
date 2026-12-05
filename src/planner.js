@@ -1,3 +1,4 @@
+import {vRegion} from './v-region.js';
 import {laserStrokes} from './laser.js';
 import {pocketRouter} from './pocket-routing.js';
 import { vc2MedialAxisStrokes, vc2DistPtSeg } from './vcarve.js';
@@ -119,6 +120,7 @@ function validateConfig(c,stock){
  if(c.mode==='laser'){if(!Number.isInteger(c.laserPower)||c.laserPower<10||c.laserPower>255||!Number.isFinite(c.laserFeed)||c.laserFeed<100||c.laserFeed>3000||!Number.isFinite(c.tolerance)||c.tolerance<0.1||c.tolerance>20)throw Error('invalidLaser');return;}
  const limits={diameter:[0.1,100],depth:[0.01,stock.thickness],stepdown:[0.01,100],stepover:[5,90],feed:[1,30000],angle:[10,170],tolerance:[0.1,20]};
  for(const [key,[min,max]] of Object.entries(limits))if(!Number.isFinite(c[key])||c[key]<min||c[key]>max)throw Error(`加工參數 ${key} 必須介於 ${min} 與 ${max}。`);
+ if(c.mode==='vcarve'&&!['concave','convex'].includes(c.vPolarity))throw Error('invalidVPolarity');
  if(!['outer','inner','pocket','vcarve','engrave'].includes(c.mode))throw Error('未知加工方式。');
  if(!['raster','offset'].includes(c.strategy))throw Error('未知槽加工策略。');
  if(c.useTabs&&['outer','inner'].includes(c.mode)&&(!Number.isFinite(c.tabWidth)||c.tabWidth<3||c.tabWidth>8||!Number.isFinite(c.tabHeight)||c.tabHeight<2||c.tabHeight>6))throw Error('invalidTabs');
@@ -131,7 +133,7 @@ export function planProject(project){
    for(const p of shape.points){if(!Number.isFinite(p.x)||!Number.isFinite(p.y)||Math.abs(p.x)>10000||Math.abs(p.y)>10000)throw Error('圖形座標無效。');}
    (shape.closed?closed:open).push(shape.points);
   }
-  let loops=region(closed);const previewRegion=['engrave','laser'].includes(c.mode)?[]:loops;const drills=[];
+  let loops=region(closed);if(c.mode==='vcarve'){const selected=vRegion(closed,c.vPolarity,project.stock);loops=selected.loops;if(selected.large)warnings.push(item.name+'：vWideWarning');}const previewRegion=['engrave','laser'].includes(c.mode)?[]:loops;const drills=[];
   if(['inner','pocket','vcarve'].includes(c.mode)){
    const candidates=loops.filter(loop=>area(loop)>0).map(loop=>({loop,circle:circularContour(loop)}));
    for(const {loop,circle}of candidates)if(circle&&Math.abs(circle.r*2-c.diameter)<=0.2001&&!loops.some(other=>other!==loop&&inside(other[0],[loop]))){
@@ -167,7 +169,7 @@ export function planProject(project){
   if(!strokes.length)throw Error(`${item.name} 沒有可加工的路徑。請檢查封閉輪廓與刀徑。`);
   if(c.mode==='vcarve'&&c.depth*Math.tan(c.angle*Math.PI/360)>c.diameter/2)warnings.push(`${item.name}：V 刀深度已限制在刀徑與角度可達範圍。`);
   for(const s of strokes)for(const p of s.points){totalPoints++;if(totalPoints>500000)throw Error('路徑超過 50 萬點，請降低匯入精度或增加步距。');
-   if(p.x-c.diameter/2<-project.stock.width/2-1e-5||p.y-c.diameter/2<-project.stock.height/2-1e-5||p.x+c.diameter/2>project.stock.width/2+1e-5||p.y+c.diameter/2>project.stock.height/2+1e-5){throw Error(`${item.name} 的刀具掃掠範圍超出板材，請調整位置或板材尺寸。`);}}
+   const sweptRadius=c.mode==='vcarve'?Math.min(c.diameter/2,Math.abs(p.z??-c.depth)*Math.tan(c.angle*Math.PI/360)):c.diameter/2;if(p.x-sweptRadius<-project.stock.width/2-1e-5||p.y-sweptRadius<-project.stock.height/2-1e-5||p.x+sweptRadius>project.stock.width/2+1e-5||p.y+sweptRadius>project.stock.height/2+1e-5){throw Error(`${item.name} 的刀具掃掠範圍超出板材，請調整位置或板材尺寸。`);}}
   const centerRegion=['pocket','vcarve','inner'].includes(c.mode)?offset(loops,-c.diameter/2):c.mode==='outer'?offset(loops,c.diameter/2):[];
   operations.push({id:item.id,name:item.name,config:c,strokes,tabs,centerRegion,previewRegion});
  }

@@ -30,10 +30,10 @@ export function bundle(entry){
 export function build(){
  const worker=read('vendor/clipper.js')+'\n'+bundle('src/worker.js');
  const app='globalThis.__GORDIX_WORKER_SOURCE__='+JSON.stringify(worker)+';\n'+bundle('src/app.js');
- const vendor=['vendor/three.min.js','vendor/OrbitControls.js'].map(read).join('\n').replace(/\/\/# sourceMappingURL=.*$/gm,'');
+ const vendor=['vendor/clipper.js','vendor/three.min.js','vendor/OrbitControls.js'].map(read).join('\n').replace(/\/\/# sourceMappingURL=.*$/gm,'').replace(/[ \t]+$/gm,'');
  const escapeScript=code=>code.replace(/<\/script/gi,'<\\/script');
  const escapeHTML=text=>text.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
- const licenses=['LICENSE','docs/THIRD_PARTY.md','docs/Gordix-studio-LICENSE.txt','docs/cubiio3_test-LICENSE.txt','docs/three-LICENSE.txt','docs/clipper-LICENSE.txt','docs/jsbn-LICENSE.txt'].map(file=>file+'\n'+read(file)).join('\n\n');
+ const licenses=['LICENSE','docs/THIRD_PARTY.md','docs/Gordix-studio-LICENSE.txt','docs/cubiio3_test-LICENSE.txt','docs/three-LICENSE.txt','docs/clipper-LICENSE.txt','docs/jsbn-LICENSE.txt'].map(file=>file+'\n'+read(file).replace(/[ \t]+$/gm,'')).join('\n\n');
  let html=read('src/workspace.html').replace(/<link rel="stylesheet" href="style.css">/,'<style>\n'+read('style.css')+'\n</style>');
  html=html.replace(/<script\b[^>]*\bsrc="[^"]+"[^>]*><\/script>/g,'');
  html=html.replace('</body>','<template id="license-notices"><pre>'+escapeHTML(licenses)+'</pre></template>\n<script>\n'+escapeScript(vendor)+'\n</script>\n<script>\n(()=>{\n'+escapeScript(app)+'\n})();\n</script>\n</body>');

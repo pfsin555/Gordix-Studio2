@@ -22,9 +22,9 @@ export function fastPreview(plan){
    let points=stroke.points.map(p=>({x:p.x,y:p.y,z:Math.max(-plan.stock.thickness,p.z??-c.depth)}));
    if(stroke.closed&&points.length>1&&Math.hypot(points[0].x-points.at(-1).x,points[0].y-points.at(-1).y)>EPS)points.push({...points[0]});
    points=displayPolyline(points,Math.min(0.02,r/100,c.diameter*c.stepover/2000));
-   if(points.length===1){const a=points[0];cuts.push({a,b:a,kind,r,tan,maskId:-1,strip:false});continue;}
+   if(points.length===1){const a=points[0];cuts.push({a,b:a,mode:c.mode,kind,r,tan,maskId:-1,strip:false});continue;}
    const showPasses=['pocket','vcarve'].includes(c.mode)&&points.every(p=>Math.abs(p.z-points[0].z)<EPS);
-   for(let i=1;i<points.length;i++){const a=points[i-1],b=points[i];if(Math.hypot(a.x-b.x,a.y-b.y)<EPS)continue;cuts.push({a,b,kind,r,tan,maskId,strip:true});
+   for(let i=1;i<points.length;i++){const a=points[i-1],b=points[i];if(Math.hypot(a.x-b.x,a.y-b.y)<EPS)continue;cuts.push({a,b,mode:c.mode,kind,r,tan,maskId,strip:true});
     if(showPasses&&a.z<0&&a.z>-plan.stock.thickness+EPS)passLines.push(a.x,a.y,a.z+0.008,b.x,b.y,b.z+0.008);
    }
   }
