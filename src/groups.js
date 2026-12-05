@@ -9,6 +9,33 @@ export function groupItems(items,id,name){
  const f=frame(leaves.flatMap(m=>m.paths));return {...f,id,name,enabled:true,lockAspect:true,config:copy(items[0].config),members:leaves.map(m=>({...m,paths:local(m.paths,f)}))};
 }
 export function ungroupItem(item){return (item.members||[]).map(m=>({...frame(worldPaths({...item,geometry:{paths:m.paths}})),id:m.id,name:m.name,nameKey:m.nameKey,suggestion:m.suggestion,enabled:m.enabled!==false,lockAspect:item.lockAspect!==false,config:copy(m.config)}));}
+export function memberDisplay(group,member){
+ let config=member.customConfig?member.config:group.config;
+ if(!member.customConfig&&['outer','inner'].includes(config.mode)){const path=member.paths.find(p=>p.closed),depth=path?group.members.flatMap(m=>m.paths).filter(other=>other!==path&&other.closed&&path.points.every(p=>contains(p,other.points))).length:0;if(depth%2)config={...config,mode:config.mode==='outer'?'inner':'outer'};}
+ return {...frame(worldPaths({...group,geometry:{paths:member.paths}})),id:member.id,name:member.name,nameKey:member.nameKey,enabled:member.enabled!==false,config};
+}
+export function removeMember(group,id){
+ group.members=group.members.filter(m=>m.id!==id);if(!group.members.length)return false;
+ const paths=group.members.flatMap(m=>m.paths),f=frame(paths),dx=(f.x-0.5)*group.width,dy=(f.y-0.5)*group.height,r=group.rotation*Math.PI/180;
+ for(const m of group.members)m.paths=local(m.paths,f);group.x+=dx*Math.cos(r)-dy*Math.sin(r);group.y+=dx*Math.sin(r)+dy*Math.cos(r);group.width*=f.width;group.height*=f.height;group.geometry=normalize(paths);return true;
+}
+// Group area machining retains nested boundaries as masks, even when a hole
+// also has its own independent profile operation. Independent outer components
+// are removed from the inherited area, preventing double clearing.
+export function machiningItems(items,nameOf=i=>i.name){
+ const out=[];
+ for(const item of items){if(!item.members){out.push({id:item.id,name:nameOf(item),enabled:item.enabled,paths:worldPaths(item),config:copy(item.config)});continue;}if(item.enabled===false)continue;
+  const records=item.members.flatMap(m=>m.paths.map(path=>({member:m,path}))),closed=records.filter(r=>r.path.closed),encloses=(a,b)=>a!==b&&b.path.points.every(p=>contains(p,a.path.points));
+  for(const r of closed)r.depth=closed.filter(other=>encloses(other,r)).length;
+  const blocked=closed.filter(r=>r.depth%2===0&&(r.member.customConfig||r.member.enabled===false));
+  const inherited=records.filter(r=>!r.member.customConfig&&r.member.enabled!==false&&!blocked.some(b=>b===r||encloses(b,r))).map(r=>r.path);
+  if(['pocket','vcarve'].includes(item.config.mode))for(const r of closed)if(r.depth%2===1&&(r.member.customConfig||r.member.enabled===false)&&!blocked.some(b=>encloses(b,r)))inherited.push(r.path);
+  if(inherited.length)out.push({id:item.id,name:nameOf(item),paths:worldPaths({...item,geometry:{paths:inherited}}),config:copy(item.config)});
+  for(const m of item.members){if(!m.customConfig||m.enabled===false)continue;const paths=m.paths.slice();if(['pocket','vcarve'].includes(m.config.mode))for(const r of closed)if(r.member!==m&&m.paths.some(p=>p.closed&&r.path.points.every(point=>contains(point,p.points))))paths.push(r.path);
+   out.push({id:m.id,name:nameOf(item)+' / '+nameOf(m),paths:worldPaths({...item,geometry:{paths}}),config:copy(m.config)});
+  }
+ }return out;
+}
 export function transformSelection(items,source,target){
  const angle=(target.rotation-source.rotation)*Math.PI/180,c=Math.cos(angle),s=Math.sin(angle),old=-source.rotation*Math.PI/180,oc=Math.cos(old),os=Math.sin(old);
  const map=paths=>paths.map(shape=>({...shape,points:shape.points.map(p=>{const dx=p.x-source.x,dy=p.y-source.y,x=(dx*oc-dy*os)*target.width/source.width,y=(dx*os+dy*oc)*target.height/source.height;const r=target.rotation*Math.PI/180;return {x:target.x+x*Math.cos(r)-y*Math.sin(r),y:target.y+x*Math.sin(r)+y*Math.cos(r)};})}));

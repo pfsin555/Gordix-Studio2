@@ -1,3 +1,4 @@
+import {pocketRouter} from './pocket-routing.js';
 import { vc2MedialAxisStrokes, vc2DistPtSeg } from './vcarve.js';
 import { machineConfig, MACHINE, stockValid } from './config.js';
 import {planTabsForPath,buildTabbedPath} from './tabs.js';
@@ -70,32 +71,15 @@ export function pocket(loops,cfg){
 // Visibility routing stays inside the compensated domain, including around islands.
 // A separate connected region remains a separate stroke and retracts safely.
 function joinClearing(strokes,work){
- const out=[],C=globalThis.ClipperLib,clipPaths=ints(offset(work,0.0001)),vertices=work.flat(),cache=new Map();
- const outer=work.filter(p=>area(p)>0).sort((a,b)=>Math.abs(area(a))-Math.abs(area(b))),outerInts=ints(outer),groups=new Map();
- for(const stroke of strokes){const p=stroke.points[0],point={X:Math.round(p.x*S),Y:Math.round(p.y*S)},component=outerInts.findIndex(loop=>C.Clipper.PointInPolygon(point,loop)!==0);if(!groups.has(component))groups.set(component,[]);groups.get(component).push(stroke);}
- function visible(a,b){const length=dist(a,b);if(length<0.0002)return true;
-  const clip=new C.Clipper(),tree=new C.PolyTree();clip.AddPath(ints([[a,b]])[0],C.PolyType.ptSubject,false);clip.AddPaths(clipPaths,C.PolyType.ptClip,true);
-  clip.Execute(C.ClipType.ctIntersection,tree,C.PolyFillType.pftNonZero,C.PolyFillType.pftNonZero);
-  let clipped=0;for(const L of floats(C.Clipper.OpenPathsFromPolyTree(tree)))for(let i=1;i<L.length;i++)clipped+=dist(L[i-1],L[i]);
-  return clipped>=length-0.0002;
- }
- function route(a,b){if(visible(a,b))return [b];
-  const nodes=[...vertices,a,b],start=nodes.length-2,end=start+1,g=new Float64Array(nodes.length).fill(Infinity),prev=new Int32Array(nodes.length).fill(-1),done=new Uint8Array(nodes.length);g[start]=0;
-  for(let k=0;k<nodes.length;k++){
-   let best=-1,score=Infinity;for(let i=0;i<nodes.length;i++){const f=g[i]+dist(nodes[i],b);if(!done[i]&&f<score){best=i;score=f;}}
-   if(best<0)return null;if(best===end){const result=[];for(let i=end;i!==start;i=prev[i])result.push(nodes[i]);return result.reverse();}done[best]=1;
-   for(let j=0;j<nodes.length;j++){if(done[j]||j===best)continue;const next=g[best]+dist(nodes[best],nodes[j]);if(next>=g[j])continue;
-    const key=best<j?best+':'+j:j+':'+best,isStatic=best<vertices.length&&j<vertices.length;
-    let safe=isStatic?cache.get(key):undefined;if(safe===undefined){safe=visible(nodes[best],nodes[j]);if(isStatic)cache.set(key,safe);}if(safe){g[j]=next;prev[j]=best;}
-   }
-  }return null;
- }
- for(const group of groups.values())for(const [index,s]of group.entries()){const pts=s.closed&&dist(s.points[0],s.points.at(-1))>EPS?[...s.points,s.points[0]]:s.points,prev=index?out.at(-1):null,link=prev?route(prev.points.at(-1),pts[0]):null;
-  if(link){prev.points.push(...link,...pts.slice(1));prev.closed=false;}else out.push({points:pts.slice(),closed:false});
- }
- // Return to the entry inside the cleared region for the next depth layer.
- for(const stroke of out){const back=route(stroke.points.at(-1),stroke.points[0]);if(back){stroke.points.push(...back);stroke.closed=true;}}
- return out;
+ const out=[],C=globalThis.ClipperLib,outer=work.filter(p=>area(p)>0).sort((a,b)=>Math.abs(area(a))-Math.abs(area(b))),outerInts=ints(outer),groups=new Map();
+ const componentOf=p=>outerInts.findIndex(loop=>C.Clipper.PointInPolygon({X:Math.round(p.x*S),Y:Math.round(p.y*S)},loop)!==0);
+ for(const stroke of strokes){const component=componentOf(stroke.points[0]);if(!groups.has(component))groups.set(component,[]);groups.get(component).push(stroke);}
+ for(const [component,group]of groups){const domain=work.filter(loop=>componentOf(loop[0])===component),route=pocketRouter(domain,ints(offset(domain,0.0001))),runs=[];
+  for(const s of group){const pts=s.closed&&dist(s.points[0],s.points.at(-1))>EPS?[...s.points,s.points[0]]:s.points,prev=runs.at(-1),link=prev?route(prev.points.at(-1),pts[0]):null;
+   if(link){for(const p of link)prev.points.push(p);for(let i=1;i<pts.length;i++)prev.points.push(pts[i]);}else runs.push({points:pts.slice(),closed:false});
+  }
+  for(const stroke of runs){const back=route(stroke.points.at(-1),stroke.points[0]);if(back){for(const p of back)stroke.points.push(p);stroke.closed=true;}out.push(stroke);}
+ }return out;
 }
 function boundaryDistance(p,loops){let d=Infinity;for(const L of loops)for(let i=0;i<L.length;i++){
  const a=L[i],b=L[(i+1)%L.length];d=Math.min(d,vc2DistPtSeg(p.x,p.y,a.x,a.y,b.x,b.y));
