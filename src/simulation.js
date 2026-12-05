@@ -1,11 +1,12 @@
-// Heightfield material removal, driven by the SAME linear moves sent to the postprocessor.
+// Material removal uses the same arcs/lines as the postprocessor.
+import {linearMoves} from './arcs.js';
 import {materialSections} from './material.js';
 export function simulate(plan,resolution){
  if(resolution===undefined)return materialSections(plan);
  const {width,height,thickness}=plan.stock,cell=Math.max(width,height)/resolution;
  const nx=Math.max(2,Math.ceil(width/cell)),ny=Math.max(2,Math.ceil(height/cell)),dx=width/nx,dy=height/ny;
  const heights=new Float32Array((nx+1)*(ny+1));let samples=0;
- for(const move of plan.moves){if(move.rapid||Math.min(move.from.z,move.to.z)>=0)continue;
+ for(const move of linearMoves(plan.moves)){if(move.rapid||Math.min(move.from.z,move.to.z)>=0)continue;
   const c=plan.operations[move.op].config,r=c.diameter/2,tan=Math.tan(c.angle*Math.PI/360),vbit=c.mode==='vcarve',ball=c.toolType==='ball';
   const length=Math.hypot(move.to.x-move.from.x,move.to.y-move.from.y,move.to.z-move.from.z),n=Math.max(1,Math.ceil(length/(Math.min(dx,dy)*0.4)));
   for(let k=0;k<=n;k++){

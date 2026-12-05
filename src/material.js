@@ -1,9 +1,10 @@
 // Continuous cutter envelopes and vector waterline sections. No stock-sized raster grid.
+import {linearMoves} from './arcs.js';
 const SCALE=10000,EPS=1e-6;
 const radiusAt=(c,d)=>d<=0?0:c.kind==='v'?Math.min(c.r,d*c.tan):c.kind==='ball'?(d>=c.r?c.r:Math.sqrt(Math.max(0,2*c.r*d-d*d))):c.r;
 export function prepareCuts(plan){
  const cuts=[],seen=new Map();
- for(const m of plan.moves){if(m.rapid||Math.min(m.from.z,m.to.z)>=-EPS)continue;
+ for(const m of linearMoves(plan.moves)){if(m.rapid||Math.min(m.from.z,m.to.z)>=-EPS)continue;
   const cfg=plan.operations[m.op].config,kind=cfg.toolType==='ball'?'ball':cfg.mode==='vcarve'?'v':'flat';
   let a={...m.from},b={...m.to};if(Math.hypot(a.x-b.x,a.y-b.y)<EPS){a.z=b.z=Math.min(a.z,b.z);}
   if(a.x>b.x||(a.x===b.x&&a.y>b.y)){const t=a;a=b;b=t;}
@@ -43,15 +44,33 @@ function capsule(a,b,ra,rb,tolerance){
  const points=[];for(const [p,radius]of [[a,ra],[b,rb]])for(let k=0;k<n;k++){const angle=k*2*Math.PI/n;points.push({X:Math.round((p.x+radius*Math.cos(angle))*SCALE),Y:Math.round((p.y+radius*Math.sin(angle))*SCALE)});}return hull(points);
 }
 function rawSection(cuts,depth,tolerance){
- const out=[];
+ const out=[],constant=new Map();
  for(const c of cuts){let lo=0,hi=1;const da=-c.a.z-depth,db=-c.b.z-depth;if(Math.max(da,db)<=EPS)continue;
   if(da<=0)lo=Math.max(0,Math.min(1,-da/(db-da)));if(db<=0)hi=Math.max(0,Math.min(1,da/(da-db)));
   const at=t=>({x:c.a.x+(c.b.x-c.a.x)*t,y:c.a.y+(c.b.y-c.a.y)*t}),r=t=>radiusAt(c,-c.a.z-(c.b.z-c.a.z)*t-depth);
+  if(Math.abs(c.a.z-c.b.z)<EPS){const radius=r(0);if(radius>EPS){const key=Math.round(radius*SCALE);if(!constant.has(key))constant.set(key,{radius,edges:[]});constant.get(key).edges.push([c.a,c.b]);}continue;}
   function piece(a,b,level=0){const pa=at(a),pb=at(b),ra=r(a),rb=r(b),mid=(a+b)/2;
    if(c.kind==='ball'&&level<8&&r(mid)-(ra+rb)/2>tolerance){piece(a,mid,level+1);piece(mid,b,level+1);return;}
    const p=capsule(pa,pb,ra,rb,tolerance);if(p.length>=3)out.push(p);
   }piece(lo,hi);
- }return out;
+ }
+ // Offset continuous constant-depth centerlines in one batch. This avoids building
+ // and unioning two endpoint circles for every tiny curve segment on every level.
+ const C=globalThis.ClipperLib,key=p=>Math.round(p.x*SCALE)+','+Math.round(p.y*SCALE);
+ for(const {radius,edges}of constant.values()){
+  const nodes=new Map(),used=new Set();for(let i=0;i<edges.length;i++)for(const p of edges[i]){const k=key(p);if(!nodes.has(k))nodes.set(k,[]);nodes.get(k).push(i);}
+  const paths=[];
+  function walk(index,entry){const path=[entry];let at=entry;
+   while(!used.has(index)){used.add(index);const edge=edges[index],next=key(edge[0])===key(at)?edge[1]:edge[0];path.push(next);at=next;const adjacent=nodes.get(key(at));if(adjacent.length!==2)break;const todo=adjacent.find(id=>!used.has(id));if(todo===undefined)break;index=todo;}
+   paths.push(path);
+  }
+  for(const [k,adjacent]of nodes)if(adjacent.length!==2)for(const id of adjacent)if(!used.has(id))walk(id,edges[id].find(p=>key(p)===k));
+  for(let i=0;i<edges.length;i++)if(!used.has(i))walk(i,edges[i][0]);
+  const offset=new C.ClipperOffset(2,tolerance*SCALE),expanded=[];
+  for(const path of paths){const closed=path.length>3&&key(path[0])===key(path.at(-1)),points=(closed?path.slice(0,-1):path).map(p=>({X:Math.round(p.x*SCALE),Y:Math.round(p.y*SCALE)}));offset.AddPath(points,C.JoinType.jtRound,closed?C.EndType.etClosedLine:C.EndType.etOpenRound);}
+  offset.Execute(expanded,radius*SCALE);out.push(...expanded);
+ }
+ return out;
 }
 function boolean(subject,clip,type,tree=false){
  const C=globalThis.ClipperLib,c=new C.Clipper(),result=tree?new C.PolyTree():[];

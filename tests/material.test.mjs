@@ -14,7 +14,7 @@ const project=(config={},stock={width:120,height:100,thickness:10},w=80,h=60)=>(
 test('empty projects, centered coordinates, precision and full-sheet stock limits',()=>{
  const p=newProject();assert.equal(p.items.length,0);assert.equal(p.version,5);assert.equal(p.origin,'center');assert.equal(DEFAULT_CONFIG.tolerance,1);
  assert(stockValid({width:2440,height:1220,thickness:25}));for(const k of ['width','height','thickness']){const s={width:2440,height:1220,thickness:25};s[k]+=0.01;assert(!stockValid(s));}
- const plan=planProject(project({mode:'outer'}));assert(plan.moves.some(m=>m.to.x<0));assert(plan.moves.some(m=>m.to.x>0));assert(plan.moves.some(m=>m.to.y<0));assert(plan.moves.some(m=>m.to.y>0));assert(gcode(plan).includes('origin stock center'));
+ const plan=planProject(project({mode:'outer'}));assert(plan.moves.some(m=>m.to.x<0));assert(plan.moves.some(m=>m.to.x>0));assert(plan.moves.some(m=>m.to.y<0));assert(plan.moves.some(m=>m.to.y>0));assert(gcode(plan).startsWith('G21\nG90\n'));
  assert(plan.moves.filter(m=>!m.rapid).every(m=>m.to.z<=0));
 });
 test('old lower-left projects migrate once to stock-center coordinates',()=>{

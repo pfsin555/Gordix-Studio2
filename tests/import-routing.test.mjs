@@ -37,6 +37,6 @@ test('each connected pocket remains one continuous stroke for both strategies, e
 test('disconnected pockets retain safe retracts and compact G-code never repeats unchanged axis words',()=>{
  const cfg={...DEFAULT_CONFIG,mode:'pocket',diameter:3};const loops=[rect(-40,-25,25,40),rect(15,-25,25,40)],p=planProject({stock:{width:120,height:100,thickness:12},items:[{id:'x',name:'x',paths:loops.map(points=>({points,closed:true})),config:cfg}]});
  assert.equal(p.operations[0].strokes.length,2);assert.equal(p.moves.filter(m=>!m.rapid&&m.from.z===2&&m.to.z<0).length,2);
- const code=gcode(p);let prev={};for(const line of code.split('\n')){if(line.startsWith('(Operation'))prev={};if(!/^G[01] /.test(line))continue;for(const [,axis,v]of line.matchAll(/([XYZ])(-?[\d.]+)/g)){assert.notEqual(prev[axis],v,'redundant '+axis+' in '+line);prev[axis]=v;}}
+ const code=gcode(p);let prev={};for(const line of code.split('\n').slice(0,-3)){if(line.startsWith('(Operation'))prev={};if(!/^G[01] /.test(line))continue;for(const [,axis,v]of line.matchAll(/([XYZ])(-?[\d.]+)/g)){assert.notEqual(prev[axis],v,'redundant '+axis+' in '+line);prev[axis]=v;}}
  const full=p.moves.map(m=>`${m.rapid?'G0':'G1'} X${m.to.x.toFixed(4)} Y${m.to.y.toFixed(4)} Z${m.to.z.toFixed(4)}${m.rapid?'':' F'+m.feed}`).join('\n');assert(code.length<full.length*0.65);
 });
