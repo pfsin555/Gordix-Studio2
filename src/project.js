@@ -21,7 +21,7 @@ export function readProject(p){
   }
   tool ||= toolForMode(result.tools,config.mode);config=applyTool(config,tool);
   const legacy=p.version<4&&p.origin!=='center';
-  result.items.push({id:item.id,name:item.name.slice(0,80),nameKey:typeof item.nameKey==='string'?item.nameKey:undefined,geometry:{paths},x:item.x-(legacy?p.stock.width/2:0),y:item.y-(legacy?p.stock.height/2:0),width:item.width,height:item.height,rotation:item.rotation,enabled:item.enabled!==false,config});
+  result.items.push({id:item.id,name:item.name.slice(0,80),nameKey:typeof item.nameKey==='string'?item.nameKey:undefined,layer:typeof item.layer==='string'?item.layer.slice(0,80):undefined,geometry:{paths},x:item.x-(legacy?p.stock.width/2:0),y:item.y-(legacy?p.stock.height/2:0),width:item.width,height:item.height,rotation:item.rotation,lockAspect:item.lockAspect!==false,enabled:item.enabled!==false,config});
  }
  result.selected=ids.has(p.selected)?p.selected:null;return result;
 }

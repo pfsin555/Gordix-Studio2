@@ -6,3 +6,5 @@
 .help-body{white-space:pre-line;font-size:14px;line-height:1.9}#helpDialog{width:min(700px,94vw)}
 
 .theme-switch{display:flex;gap:2px;padding:2px;border:1px solid var(--line);border-radius:7px}.theme-switch button{font-size:12px;padding:5px 8px;background:transparent;border:0}.theme-switch button[aria-pressed=true]{background:var(--accent);color:#fff}.check-row{display:flex;align-items:center;gap:5px}.preview-controls{flex-wrap:wrap;justify-content:flex-start}.preview-controls>span{margin-left:auto}
+
+.design-actions{display:flex;gap:9px}.design-icon{display:grid;place-items:center;flex:1;height:47px;padding:9px}.design-icon svg{width:25px;height:25px}.design-icon[aria-expanded=true]{background:var(--selected);border-color:var(--accent);color:var(--accent)}.design-panel{padding:15px 0 2px}.design-panel .shapes{margin-top:0}

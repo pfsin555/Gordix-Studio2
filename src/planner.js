@@ -47,7 +47,8 @@ export function raster(working,step,axis='x'){
   xs.sort((a,b)=>a-b);const intervals=[];
   for(let i=0;i+1<xs.length;i+=2)if(xs[i+1]-xs[i]>EPS){let p=[{x:xs[i],y},{x:xs[i+1],y}];if(row%2)p.reverse();intervals.push({points:p.map(swap),closed:false});}
   if(row%2)intervals.reverse();out.push(...intervals);row++;
- }return out;
+ }
+ return out;
 }
 export function pocket(loops,cfg){
  const work=offset(loops,-cfg.diameter/2);if(!work.length)return [];
@@ -63,25 +64,38 @@ export function pocket(loops,cfg){
   const roughArea=offset(work,-0.002),a=raster(roughArea,cfg.diameter*cfg.stepover/100,'x'),b=raster(roughArea,cfg.diameter*cfg.stepover/100,'y');
   rough=a.length<=b.length?a:b;
  }
- // A finishing contour closes the last half-step at walls and islands.
- return [...joinClearing(nearest(rough),work,cfg.diameter*1.5),...nearest(work.map(points=>({points,closed:true})))];
+ // Link roughing and finishing at cutting depth within each connected region.
+ return joinClearing([...nearest(rough),...nearest(work.map(points=>({points,closed:true})))],work);
 }
-// Link only short segments wholly inside the compensated cutter-center region.
-// Clipping the complete link prevents jumping across islands, slits, or concave walls.
-function joinClearing(strokes,work,maxLink){
- const out=[],C=globalThis.ClipperLib;
- for(const s of strokes){const prev=out.at(-1);let join=false;
-  if(prev&&dist(prev.points.at(-1),s.points[0])<=maxLink){
-   const a=prev.points.at(-1),b=s.points[0],length=dist(a,b);
-   if(length<1e-5)join=true;else{
-    const clip=new C.Clipper(),tree=new C.PolyTree();clip.AddPath(ints([[a,b]])[0],C.PolyType.ptSubject,false);clip.AddPaths(ints(work),C.PolyType.ptClip,true);
-    clip.Execute(C.ClipType.ctIntersection,tree,C.PolyFillType.pftNonZero,C.PolyFillType.pftNonZero);
-    const segments=floats(C.Clipper.OpenPathsFromPolyTree(tree));let clipped=0;for(const L of segments)for(let i=1;i<L.length;i++)clipped+=dist(L[i-1],L[i]);
-    join=clipped>=length-0.0002;
+// Visibility routing stays inside the compensated domain, including around islands.
+// A separate connected region remains a separate stroke and retracts safely.
+function joinClearing(strokes,work){
+ const out=[],C=globalThis.ClipperLib,clipPaths=ints(offset(work,0.0001)),vertices=work.flat(),cache=new Map();
+ const outer=work.filter(p=>area(p)>0).sort((a,b)=>Math.abs(area(a))-Math.abs(area(b))),outerInts=ints(outer),groups=new Map();
+ for(const stroke of strokes){const p=stroke.points[0],point={X:Math.round(p.x*S),Y:Math.round(p.y*S)},component=outerInts.findIndex(loop=>C.Clipper.PointInPolygon(point,loop)!==0);if(!groups.has(component))groups.set(component,[]);groups.get(component).push(stroke);}
+ function visible(a,b){const length=dist(a,b);if(length<0.0002)return true;
+  const clip=new C.Clipper(),tree=new C.PolyTree();clip.AddPath(ints([[a,b]])[0],C.PolyType.ptSubject,false);clip.AddPaths(clipPaths,C.PolyType.ptClip,true);
+  clip.Execute(C.ClipType.ctIntersection,tree,C.PolyFillType.pftNonZero,C.PolyFillType.pftNonZero);
+  let clipped=0;for(const L of floats(C.Clipper.OpenPathsFromPolyTree(tree)))for(let i=1;i<L.length;i++)clipped+=dist(L[i-1],L[i]);
+  return clipped>=length-0.0002;
+ }
+ function route(a,b){if(visible(a,b))return [b];
+  const nodes=[...vertices,a,b],start=nodes.length-2,end=start+1,g=new Float64Array(nodes.length).fill(Infinity),prev=new Int32Array(nodes.length).fill(-1),done=new Uint8Array(nodes.length);g[start]=0;
+  for(let k=0;k<nodes.length;k++){
+   let best=-1,score=Infinity;for(let i=0;i<nodes.length;i++){const f=g[i]+dist(nodes[i],b);if(!done[i]&&f<score){best=i;score=f;}}
+   if(best<0)return null;if(best===end){const result=[];for(let i=end;i!==start;i=prev[i])result.push(nodes[i]);return result.reverse();}done[best]=1;
+   for(let j=0;j<nodes.length;j++){if(done[j]||j===best)continue;const next=g[best]+dist(nodes[best],nodes[j]);if(next>=g[j])continue;
+    const key=best<j?best+':'+j:j+':'+best,isStatic=best<vertices.length&&j<vertices.length;
+    let safe=isStatic?cache.get(key):undefined;if(safe===undefined){safe=visible(nodes[best],nodes[j]);if(isStatic)cache.set(key,safe);}if(safe){g[j]=next;prev[j]=best;}
    }
-  }
-  if(join){prev.points.push(...s.points);prev.closed=false;}else out.push({...s,points:s.points.slice()});
- }return out;
+  }return null;
+ }
+ for(const group of groups.values())for(const [index,s]of group.entries()){const pts=s.closed&&dist(s.points[0],s.points.at(-1))>EPS?[...s.points,s.points[0]]:s.points,prev=index?out.at(-1):null,link=prev?route(prev.points.at(-1),pts[0]):null;
+  if(link){prev.points.push(...link,...pts.slice(1));prev.closed=false;}else out.push({points:pts.slice(),closed:false});
+ }
+ // Return to the entry inside the cleared region for the next depth layer.
+ for(const stroke of out){const back=route(stroke.points.at(-1),stroke.points[0]);if(back){stroke.points.push(...back);stroke.closed=true;}}
+ return out;
 }
 function boundaryDistance(p,loops){let d=Infinity;for(const L of loops)for(let i=0;i<L.length;i++){
  const a=L[i],b=L[(i+1)%L.length];d=Math.min(d,vc2DistPtSeg(p.x,p.y,a.x,a.y,b.x,b.y));
@@ -158,26 +172,31 @@ export function planProject(project){
  for(let oi=0;oi<operations.length;oi++){
   const op=operations[oi],c=op.config;let maxDepth=0;for(const s of op.strokes)for(const p of s.points)maxDepth=Math.max(maxDepth,Math.abs(p.z??-c.depth));maxDepth ||= c.depth;
   const passes=Math.ceil(maxDepth/c.stepdown);if(passes>2000)throw Error('分層次數過多，請增加每層深度。');
-  for(let layer=1;layer<=passes;layer++){
+  function* jobs(){if(c.mode==='pocket'){for(const s of op.strokes)for(let layer=1;layer<=passes;layer++)yield {s,layer};}else{for(let layer=1;layer<=passes;layer++)for(const s of op.strokes)yield {s,layer};}}
+  let previousStroke=null,previousLayer=0;
+  for(const {s,layer}of jobs()){
    const level=Math.min(maxDepth,layer*c.stepdown);
-   for(const s of op.strokes){
     // nearest() already closes paths; raw clearing loops are explicitly closed here.
     const pts=s.closed&&dist(s.points[0],s.points.at(-1))>EPS?[...s.points,s.points[0]]:s.points;
     if(!pts.some(p=>Math.abs(p.z??-c.depth)>Math.max(0,level-c.stepdown)+EPS))continue;
-    const first=pts[0];move({...at,z:c.safeZ},true,0,oi);move({x:first.x,y:first.y,z:c.safeZ},true,0,oi);
+    const first=pts[0],continuous=c.mode==='pocket'&&s===previousStroke&&layer===previousLayer+1&&dist(at,first)<EPS&&at.z<0;
+    if(!continuous){move({...at,z:c.safeZ},true,0,oi);move({x:first.x,y:first.y,z:c.safeZ},true,0,oi);}
     move({x:first.x,y:first.y,z:Math.max(first.z??-c.depth,-level)},false,c.plunge,oi);
     for(const p of pts.slice(1)){const z=Math.max(p.z??-c.depth,-level),plunge=Math.hypot(p.x-at.x,p.y-at.y)<EPS&&z<at.z;move({x:p.x,y:p.y,z},false,plunge?MACHINE.plunge:c.feed,oi);}
-   }
+    previousStroke=s;previousLayer=layer;
   }
   move({...at,z:c.safeZ},true,0,oi);
  }
  return {stock:project.stock,operations,moves,warnings,stats:{cutLength,rapidLength,seconds,points:totalPoints}};
 }
 export function gcode(plan){
- const f=n=>Number(n.toFixed(4)).toString(),lines=['(GORDIX Studio2 | mm | XY origin stock center | Z0 stock top; cutting Z negative)','G21','G90','G17','G94','M5'];let op=-1;
+ const f=n=>Number(n.toFixed(4)).toString(),lines=['(GORDIX Studio2 | mm | XY origin stock center | Z0 stock top; cutting Z negative)','G21','G90','G17','G94','M5'];let op=-1,position={x:null,y:null,z:null},feed=null;
  for(const m of plan.moves){if(m.op!==op){const previous=op>=0?plan.operations[op].config:null;op=m.op;const c=plan.operations[op].config;lines.push('M5',`(Operation ${op+1}: ${c.mode}; tool diameter ${f(c.diameter)} mm)`,`G0 Z${f(c.safeZ)}`);
    if(previous&&((previous.toolId&&c.toolId&&previous.toolId!==c.toolId)||previous.diameter!==c.diameter||(previous.mode==='vcarve')!==(c.mode==='vcarve')||(c.mode==='vcarve'&&previous.angle!==c.angle)))lines.push('(Change tool and re-zero Z before resume)','M0');
-   lines.push('M3');}
-  lines.push(`${m.rapid?'G0':'G1'} X${f(m.to.x)} Y${f(m.to.y)} Z${f(m.to.z)}${m.rapid?'':` F${f(m.feed)}`}`);
+   lines.push('M3');position={x:null,y:null,z:f(c.safeZ)};feed=null;}
+  const words=[];for(const axis of ['x','y','z']){const value=f(m.to[axis]);if(position[axis]!==value){words.push(axis.toUpperCase()+value);position[axis]=value;}}
+  if(!words.length)continue;
+  if(!m.rapid&&feed!==f(m.feed)){feed=f(m.feed);words.push('F'+feed);}
+  lines.push(`${m.rapid?'G0':'G1'} ${words.join(' ')}`);
  }lines.push('M5','M2');return lines.join('\n')+'\n';
 }

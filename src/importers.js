@@ -14,6 +14,23 @@ export function normalize(paths){
  const span=Math.max(maxX-minX,maxY-minY,1e-12),width=Math.max(maxX-minX,span*1e-6),height=Math.max(maxY-minY,span*1e-6);
  return {width,height,paths:paths.map(s=>({...s,points:s.points.map(v=>({x:(v.x-minX)/width,y:(v.y-minY)/height}))}))};
 }
+// Match the original GORDIX CNC importer: explicit width, then viewBox width,
+// converted at 96 dpi; scale the complete artwork bounds to that target width.
+export function svgWidthMm(width,viewBox,height,aspect=1){
+ const length=value=>{const m=String(value||'').trim().match(/^([+]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)\s*(mm|cm|in|px|pt|pc|q)?$/i);if(!m)return null;const units={mm:1,cm:10,in:25.4,px:25.4/96,pt:25.4/72,pc:25.4/6,q:0.25};const n=Number(m[1])*(units[(m[2]||'px').toLowerCase()]);return n>0&&Number.isFinite(n)?n:null;};
+ const w=length(width);if(w)return w;
+ const vb=String(viewBox||'').trim().split(/[\s,]+/).map(Number);if(vb.length===4&&vb.every(Number.isFinite)&&vb[2]>0&&vb[3]>0)return vb[2]*25.4/96;
+ return length(height)*aspect||100;
+}
+// Each subpath becomes an independent object, in the original relative position.
+export function splitImport(geometry){
+ const width=geometry.importWidth??100,height=width*geometry.height/geometry.width;
+ return geometry.paths.map(path=>{
+  const points=path.points.map(p=>({x:(p.x-0.5)*width,y:(p.y-0.5)*height}));
+  let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;for(const p of points){minX=Math.min(minX,p.x);maxX=Math.max(maxX,p.x);minY=Math.min(minY,p.y);maxY=Math.max(maxY,p.y);}
+  const part=normalize([{...path,points}]);return {geometry:part,width:part.width,height:part.height,x:(minX+maxX)/2,y:(minY+maxY)/2,layer:path.layer||'Default'};
+ });
+}
 // Cubiio3's SVG allowlist, retained before attaching imported SVG to the DOM.
 export function sanitizeSvg(source){
  if(/<!ENTITY/i.test(source))throw Error('SVG 格式無效。');source=source.replace(/<!DOCTYPE[^>]*>/i,'');
@@ -62,8 +79,9 @@ export function svgPaths(source,tolerance=0.05){
    if(el.closest('[clip-path],[mask]'))throw Error('SVG 裁切遮罩需先展開為路徑。');
    const ctm=el.getScreenCTM();if(!ctm)continue;const m=inv.multiply(ctm),box=el.getBBox();for(const x of [box.x,box.x+box.width])for(const y of [box.y,box.y+box.height]){const xx=m.a*x+m.c*y+m.e;extentMin=Math.min(extentMin,xx);extentMax=Math.max(extentMax,xx);}records.push({el,m});
   }
-  // Precision is relative to the fitted 80 mm artwork, not arbitrary SVG user units.
-  const worldTolerance=Math.max(1e-10,(extentMax-extentMin||1)*tolerance/80);
+  const targetWidth=svgWidthMm(svg.getAttribute('width'),svg.getAttribute('viewBox'),svg.getAttribute('height'));
+  // Retain tiny closed contours even when the physical artwork is smaller than tolerance.
+  const worldTolerance=Math.max(1e-12,(extentMax-extentMin||1)*Math.min(tolerance/targetWidth,0.001));
   for(const {el,m}of records){
    const apply=p=>({x:m.a*p.x+m.c*p.y+m.e,y:-(m.b*p.x+m.d*p.y+m.f)}),localTolerance=worldTolerance/Math.max(Math.hypot(m.a,m.b),Math.hypot(m.c,m.d),1e-12);
    let subs=[];const type=el.localName;
@@ -74,10 +92,11 @@ export function svgPaths(source,tolerance=0.05){
    else {const length=el.getTotalLength(),n=Math.min(20000,Math.max(48,Math.ceil(length/localTolerance)));subs=[Array.from({length:n+1},(_,i)=>el.getPointAtLength(length*i/n))];}
    for(const s of subs){if(s.length<2)continue;const p=s.map(apply),same=Math.hypot(p[0].x-p.at(-1).x,p[0].y-p.at(-1).y)<worldTolerance*0.01,filled=getComputedStyle(el).fill!=='none';
     const closed=s.closed||same||(!['line','polyline'].includes(type)&&filled&&p.length>=3);if(closed&&!same)p.push({...p[0]});
-    const points=simplify(p,worldTolerance/3);if(closed&&points.length>2)points.pop();if(points.length>=2)paths.push({points,closed});}
+    let layer='Default';for(let n=el.parentElement;n&&n!==svg;n=n.parentElement){if(n.localName==='g'){const label=n.getAttribute('inkscape:label')||n.id||n.getAttribute('class');if(label){layer=label;break;}}}
+    const points=simplify(p,worldTolerance/3);if(closed&&points.length>2)points.pop();if(points.length>=2)paths.push({points,closed,layer});}
   }
  }finally{host.remove();}
- return normalize(paths);
+ const result=normalize(paths);result.importWidth=svgWidthMm(svg.getAttribute('width'),svg.getAttribute('viewBox'),svg.getAttribute('height'),result.width/result.height);return result;
 }
 export function tracePixels(data,width,height,threshold=160,tolerance=0.8){
  const on=(x,y)=>x>=0&&y>=0&&x<width&&y<height&&data[(y*width+x)*4+3]>100&&(data[(y*width+x)*4]*0.2126+data[(y*width+x)*4+1]*0.7152+data[(y*width+x)*4+2]*0.0722)<threshold;

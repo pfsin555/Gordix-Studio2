@@ -7,6 +7,12 @@ export function startTransform(item,p,handle='move'){
  if(signs){const v=rotate({x:-signs[0]*item.width/2,y:-signs[1]*item.height/2},radians(item.rotation));anchor={x:item.x+v.x,y:item.y+v.y};}
  return {source,start:p,handle,signs,anchor,angle:Math.atan2(p.y-item.y,p.x-item.x)};
 }
+export function resizeDimensions(item,key,value,locked=true){
+ const result={width:item.width,height:item.height};result[key]=value;
+ if(locked){const other=key==='width'?'height':'width';result[other]=item[other]*value/item[key];}
+ if(Object.values(result).some(v=>!Number.isFinite(v)||v<=0||v>2440))throw Error('invalidDimensions');
+ return result;
+}
 export function transformAt(drag,p,preserveAspect=false){
  const s=drag.source;
  if(drag.handle==='move')return {...s,x:s.x+p.x-drag.start.x,y:s.y+p.y-drag.start.y};
@@ -17,7 +23,7 @@ export function transformAt(drag,p,preserveAspect=false){
  }
  const [sx,sy]=drag.signs,local=rotate({x:p.x-drag.anchor.x,y:p.y-drag.anchor.y},-radians(s.rotation));
  let width=sx?Math.max(0.1,Math.min(2440,sx*local.x)):s.width,height=sy?Math.max(0.1,Math.min(2440,sy*local.y)):s.height;
- if(preserveAspect&&sx&&sy){let ratio=Math.abs(width/s.width-1)>Math.abs(height/s.height-1)?width/s.width:height/s.height;ratio=Math.min(ratio,2440/Math.max(s.width,s.height));ratio=Math.max(ratio,0.1/Math.min(s.width,s.height));width=s.width*ratio;height=s.height*ratio;}
+ if(preserveAspect){let ratio=!sx?height/s.height:!sy?width/s.width:Math.abs(width/s.width-1)>Math.abs(height/s.height-1)?width/s.width:height/s.height;ratio=Math.min(ratio,2440/Math.max(s.width,s.height));ratio=Math.max(ratio,0.1/Math.min(s.width,s.height));width=s.width*ratio;height=s.height*ratio;}
  const center=rotate({x:sx*width/2,y:sy*height/2},radians(s.rotation));
  return {...s,x:drag.anchor.x+center.x,y:drag.anchor.y+center.y,width,height};
 }

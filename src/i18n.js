@@ -53,7 +53,7 @@ Object.assign(messages,{
 let language='zh';
 export function setLanguage(value){language=['zh','en','ja'].includes(value)?value:'zh';}
 export function t(key,args={}){const row=messages[key];const value=row?.[{zh:0,en:1,ja:2}[language]]??key;return value.replace(/\{(\w+)\}/g,(_,k)=>args[k]??'');}
-export function translateDOM(root=document){root.querySelectorAll('[data-i18n]').forEach(el=>{el.textContent=t(el.dataset.i18n);});root.querySelectorAll('[data-i18n-placeholder]').forEach(el=>el.placeholder=t(el.dataset.i18nPlaceholder));root.querySelectorAll('[data-i18n-aria]').forEach(el=>el.setAttribute('aria-label',t(el.dataset.i18nAria)));document.documentElement.lang={zh:'zh-Hant',en:'en',ja:'ja'}[language];document.title=t('title');}
+export function translateDOM(root=document){root.querySelectorAll('[data-i18n]').forEach(el=>{el.textContent=t(el.dataset.i18n);});root.querySelectorAll('[data-i18n-placeholder]').forEach(el=>el.placeholder=t(el.dataset.i18nPlaceholder));root.querySelectorAll('[data-i18n-title]').forEach(el=>el.title=t(el.dataset.i18nTitle));root.querySelectorAll('[data-i18n-aria]').forEach(el=>el.setAttribute('aria-label',t(el.dataset.i18nAria)));document.documentElement.lang={zh:'zh-Hant',en:'en',ja:'ja'}[language];document.title=t('title');}
 const errors={
  '請先加入要加工的物件。':['Add an object to machine first.','加工するオブジェクトを追加してください。'],
  '圖形座標無效。':['Invalid geometry coordinates.','図形の座標が無効です。'],
@@ -88,3 +88,8 @@ export function localizeError(message){
   [/^(.*?)：V 刀深度已限制在刀徑與角度可達範圍。$/,n=>`${n}: V-bit depth was capped by its diameter and angle.`,n=>`${n}：V ビットの深さを工具径と角度の範囲に制限しました。`]
  ];for(const [re,en,ja] of patterns){m=message.match(re);if(m)return (language==='en'?en:ja)(m[1]);}return message;
 }
+
+Object.assign(messages,{lockAspect:["等比例縮放","Lock aspect ratio","縦横比を固定"],shapes:["圖形","Shapes","図形"],objectLimit:["物件最多 200 個，請分開匯入。","At most 200 objects; split the import into smaller files.","オブジェクトは最大200個です。ファイルを分けてください。"],importHint:["依原 Gordix 邏輯讀取 SVG 寬度並拆分路徑；無尺寸時整圖寬 100 mm。保留相對位置，不自動縮至板材內。","Original GORDIX SVG sizing and path splitting; artwork without dimensions defaults to 100 mm wide. Placement is retained without fitting to stock.","従来のGORDIX方式でSVG寸法と経路を読み込みます。寸法なしは図全体の幅100 mm。相対位置を保持し、材料内へ自動縮小しません。"]});
+
+Object.assign(messages,{canvasHint:["拖曳移動 · 方塊縮放（預設等比）· 圓點旋轉 · Shift 15°","Drag to move · resize (aspect locked by default) · circle rotates · Shift 15°","ドラッグで移動・拡縮（比率固定が初期設定）・丸で回転・Shift 15°"]});
+messages.helpBody=messages.helpBody.map((body,i)=>body+"\n"+["匯入依原 GORDIX CNC 尺寸與拆分規則；無尺寸時整圖寬 100 mm，保留相對位置。新物件預設外框切割；開放線條為沿線雕刻。等比例縮放預設勾選，可取消後獨立改寬高。上傳、文字、圖形按鈕可展開／收合面板。","Imports follow original GORDIX CNC sizing and path splitting; without size data the complete artwork is 100 mm wide. New objects default to outside cutting; open paths use trace engraving. Aspect lock is enabled by default and can be unchecked. The three design icons toggle their panels.","従来のGORDIX CNC方式で寸法と経路を読み込み、寸法なしは図全体の幅100 mmです。新規オブジェクトは外周加工、開いた線は線彫りです。縦横比固定は初期状態でオン、解除で個別変更できます。3つの図形追加アイコンでパネルを開閉できます。"][i]);
