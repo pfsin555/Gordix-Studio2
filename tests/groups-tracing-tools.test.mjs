@@ -45,6 +45,6 @@ test('threshold changes contours while smoothing retains a narrow stem and enclo
 });
 test('tool-separated files preserve A/B/A order, have independent XY safe entry and no tool-change commands',()=>{
  const tools=defaultTools(),items=[item('a',rect(-40,-30,20,20),'pocket'),item('b',rect(0,0,20,20),'vcarve'),item('c',rect(25,0,15,15),'outer')];items[1].config=applyTool({...items[1].config,depth:1},tools[2]);const plan=planProject({stock:{width:120,height:100,thickness:12},items:items.map(i=>({...i,paths:worldPaths(i)}))}),files=toolPrograms(plan);assert.equal(files.length,3);assert.deepEqual(files.map(f=>f.toolId),['flat-3','v-6-90','flat-3']);
- for(const [i,file]of files.entries()){assert(file.name.startsWith(String(i+1).padStart(2,'0')));assert(!/\bM0\b|\bM6\b|\bT\d/.test(file.content));assert(file.content.includes('G0 Z2\n'));assert(/^G0 X[-\d.]+ Y[-\d.]+$/m.test(file.content));assert(file.content.endsWith('M5\nM2\n'));}
+ for(const [i,file]of files.entries()){assert(file.name.startsWith(String(i+1).padStart(2,'0')));assert(!/\bM0\b|\bM6\b|\bT\d/.test(file.content));assert(file.content.includes('G0 Z2 F250\n'));assert(/^G0 X[-\d.]+ Y[-\d.]+(?: F3000)?$/m.test(file.content));assert(file.content.endsWith('M5\nM2\n'));}
  const zip=programsZip(files),view=new DataView(zip.buffer);assert.equal(view.getUint32(0,true),0x04034b50);assert.equal(view.getUint32(zip.length-22,true),0x06054b50);assert.equal(view.getUint16(zip.length-14,true),3);for(const f of files)assert(new TextDecoder().decode(zip).includes(f.content));
 });

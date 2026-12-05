@@ -1,4 +1,5 @@
-export const MACHINE=Object.freeze({safeZ:2,plunge:250});
+export const MACHINE=Object.freeze({safeZ:2,plunge:250,rapid:3000,rapidZ:250});
+export const rapidFeed=(from,to)=>Math.hypot(to.x-from.x,to.y-from.y)>1e-6?MACHINE.rapid:MACHINE.rapidZ;
 export const STOCK_LIMITS=Object.freeze({width:2440,height:1220,thickness:25});
 export const DEFAULT_CONFIG=Object.freeze({mode:'outer',toolId:'flat-3',toolType:'flat',diameter:3,angle:90,depth:3,stepdown:3,stepover:35,feed:1200,tolerance:1,strategy:'raster',useTabs:false,tabWidth:5,tabHeight:3,...MACHINE});
 export function stockValid(stock){return stock&&Object.keys(STOCK_LIMITS).every(k=>Number.isFinite(stock[k])&&stock[k]>0&&stock[k]<=STOCK_LIMITS[k]);}

@@ -25,7 +25,7 @@ export function svgWidthMm(width,viewBox,height,aspect=1){
 }
 // Each subpath becomes an independent object, in the original relative position.
 export function splitImport(geometry){
- const width=geometry.importWidth??100,height=width*geometry.height/geometry.width;
+ const width=geometry.importWidth??100,height=geometry.importHeight??width*geometry.height/geometry.width;
  return geometry.paths.map(path=>{
   const points=path.points.map(p=>({x:(p.x-0.5)*width,y:(p.y-0.5)*height}));
   let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;for(const p of points){minX=Math.min(minX,p.x);maxX=Math.max(maxX,p.x);minY=Math.min(minY,p.y);maxY=Math.max(maxY,p.y);}

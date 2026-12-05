@@ -1,4 +1,5 @@
 import {envelopeIndex,heightAt} from './material.js';
+import {pathSegments,PATH_COLORS} from './path-display.js';
 export class Preview{
  constructor(container){const T=window.THREE;if(!T)throw Error('3D 函式庫未載入。');this.T=T;this.container=container;
   this.scene=new T.Scene();this.scene.background=new T.Color('#111a25');this.camera=new T.PerspectiveCamera(40,1,0.1,20000);this.camera.up.set(0,0,1);
@@ -33,8 +34,7 @@ export class Preview{
    if(smooth){const normals=geometry.attributes.normal.array,map=new Map();for(let i=0;i<positions.length;i+=3){const key=positions.slice(i,i+3).map(v=>Math.round(v*10000)).join(',');let n=map.get(key);if(!n){n=[0,0,0,[]];map.set(key,n);}n[0]+=normals[i];n[1]+=normals[i+1];n[2]+=normals[i+2];n[3].push(i);}for(const n of map.values()){const length=Math.hypot(n[0],n[1],n[2])||1;for(const i of n[3]){normals[i]=n[0]/length;normals[i+1]=n[1]/length;normals[i+2]=n[2]/length;}}}
    this.model.add(new T.Mesh(geometry,new T.MeshStandardMaterial({color,roughness:0.85,side:T.DoubleSide})));
   };mesh(beige,0xd8c3a1);mesh(brown,0x67452c,sim.curved);mesh(walls,0x67452c);
-  const points=[];for(const m of plan.moves)points.push(m.from.x,m.from.y,m.from.z,m.to.x,m.to.y,m.to.z);
-  const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.Float32BufferAttribute(points,3));this.paths=new T.LineSegments(geometry,new T.LineBasicMaterial({color:0x22c55e,depthTest:false,transparent:true,opacity:0.9}));this.paths.renderOrder=10;this.group.add(this.paths);
+  this.paths=new T.Group();const segments=pathSegments(plan.moves);for(const kind of ['cutting','rapid']){if(!segments[kind].length)continue;const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.Float32BufferAttribute(segments[kind],3));const lines=new T.LineSegments(geometry,new T.LineBasicMaterial({color:PATH_COLORS[kind],depthTest:false,transparent:true,opacity:0.9}));lines.renderOrder=kind==='rapid'?11:10;this.paths.add(lines);}this.group.add(this.paths);
   this.stock=plan.stock;this.setVisibility(document.querySelector('#showModel')?.checked!==false,!!document.querySelector('#showPaths')?.checked);this.home();
  }
  blank(stock){const {width:w,height:h}=stock,outer=[{x:-w/2,y:-h/2},{x:w/2,y:-h/2},{x:w/2,y:h/2},{x:-w/2,y:h/2}],shape={outer,holes:[]};this.show({stock,moves:[]},{stockFaces:[shape],bottomFaces:[shape],surfaces:[],walls:[],cuts:[],curved:false});}

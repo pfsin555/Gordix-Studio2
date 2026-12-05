@@ -1,6 +1,6 @@
 import {pocketRouter} from './pocket-routing.js';
 import { vc2MedialAxisStrokes, vc2DistPtSeg } from './vcarve.js';
-import { machineConfig, MACHINE, stockValid } from './config.js';
+import { machineConfig, MACHINE, stockValid, rapidFeed } from './config.js';
 import {planTabsForPath,buildTabbedPath} from './tabs.js';
 const S=10000, EPS=1e-6;
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
@@ -104,7 +104,7 @@ export function vcarve(loops,cfg){
 }
 export function validateStock(stock){if(!stockValid(stock))throw Error('invalidStock');}
 function validateConfig(c,stock){
- const limits={diameter:[0.1,100],depth:[0.01,stock.thickness],stepdown:[0.01,100],stepover:[5,90],feed:[1,30000],angle:[10,170],tolerance:[0.03,2]};
+ const limits={diameter:[0.1,100],depth:[0.01,stock.thickness],stepdown:[0.01,100],stepover:[5,90],feed:[1,30000],angle:[10,170],tolerance:[0.1,20]};
  for(const [key,[min,max]] of Object.entries(limits))if(!Number.isFinite(c[key])||c[key]<min||c[key]>max)throw Error(`加工參數 ${key} 必須介於 ${min} 與 ${max}。`);
  if(!['outer','inner','pocket','vcarve','engrave'].includes(c.mode))throw Error('未知加工方式。');
  if(!['raster','offset'].includes(c.strategy))throw Error('未知槽加工策略。');
@@ -152,7 +152,7 @@ export function planProject(project){
  const rank={pocket:0,vcarve:0,engrave:0,inner:1,outer:2};operations.sort((a,b)=>rank[a.config.mode]-rank[b.config.mode]);
  const moves=[];let at={x:0,y:0,z:MACHINE.safeZ},cutLength=0,rapidLength=0,seconds=0;
  function move(p,rapid,feed,op){const d=Math.hypot(p.x-at.x,p.y-at.y,p.z-at.z);if(d<EPS)return;
-  moves.push({from:at,to:p,rapid,feed,op});if(rapid)rapidLength+=d;else cutLength+=d;seconds+=d/(rapid?3000:feed)*60;at=p;}
+  const actualFeed=rapid?rapidFeed(at,p):feed;moves.push({from:at,to:p,rapid,feed:actualFeed,op});if(rapid)rapidLength+=d;else cutLength+=d;seconds+=d/actualFeed*60;at=p;}
  for(let oi=0;oi<operations.length;oi++){
   const op=operations[oi],c=op.config;let maxDepth=0;for(const s of op.strokes)for(const p of s.points)maxDepth=Math.max(maxDepth,Math.abs(p.z??-c.depth));maxDepth ||= c.depth;
   const passes=Math.ceil(maxDepth/c.stepdown);if(passes>2000)throw Error('分層次數過多，請增加每層深度。');
@@ -177,11 +177,11 @@ export const toolKey=c=>[c.toolId||'',c.mode==='vcarve'?'v':c.toolType||'flat',c
 export function gcode(plan){
  if(new Set(plan.operations.map(op=>toolKey(op.config))).size>1)throw Error('splitToolPrograms');
  const f=n=>Number(n.toFixed(4)).toString(),lines=['(GORDIX Studio2 | mm | XY origin stock center | Z0 stock top; cutting Z negative)','G21','G90','G17','G94','M5'];let op=-1,position={x:null,y:null,z:null},feed=null;
- for(const m of plan.moves){if(m.op!==op){op=m.op;const c=plan.operations[op].config;lines.push('M5',`(Operation ${op+1}: ${c.mode}; tool diameter ${f(c.diameter)} mm)`,`G0 Z${f(c.safeZ)}`);
-   lines.push('M3');position={x:null,y:null,z:f(c.safeZ)};feed=null;}
+ for(const m of plan.moves){if(m.op!==op){op=m.op;const c=plan.operations[op].config;lines.push('M5',`(Operation ${op+1}: ${c.mode}; tool diameter ${f(c.diameter)} mm)`,`G0 Z${f(c.safeZ)} F${f(MACHINE.rapidZ)}`);
+   lines.push('M3');position={x:null,y:null,z:f(c.safeZ)};feed=f(MACHINE.rapidZ);}
   const words=[];for(const axis of ['x','y','z']){const value=f(m.to[axis]);if(position[axis]!==value){words.push(axis.toUpperCase()+value);position[axis]=value;}}
   if(!words.length)continue;
-  if(!m.rapid&&feed!==f(m.feed)){feed=f(m.feed);words.push('F'+feed);}
+  const nextFeed=f(m.rapid?(words.some(word=>/^[XY]/.test(word))?MACHINE.rapid:MACHINE.rapidZ):m.feed);if(feed!==nextFeed){feed=nextFeed;words.push('F'+feed);}
   lines.push(`${m.rapid?'G0':'G1'} ${words.join(' ')}`);
  }lines.push('M5','M2');return lines.join('\n')+'\n';
 }

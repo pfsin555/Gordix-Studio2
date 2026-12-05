@@ -60,7 +60,7 @@ test('GORDIX machine constants override legacy input and omit spindle speed comm
  const p=planProject(project([rect(10,10,80,60)],{...cfg,safeZ:99,plunge:9999,spindle:24000}));
  assert(p.operations.every(op=>op.config.safeZ===2&&op.config.plunge===250&&!('spindle' in op.config)));
  assert(p.moves.filter(m=>!m.rapid&&m.to.z<m.from.z&&m.from.x===m.to.x&&m.from.y===m.to.y).every(m=>m.feed===250));
- const code=gcode(p);assert(!/\bS\d/.test(code));assert(code.includes('M3\n'));assert(code.includes('G0 Z2\n'));
+ const code=gcode(p);assert(!/\bS\d/.test(code));assert(code.includes('M3\n'));assert(code.includes('G0 Z2 F250\n'));
 });
 test('area machining precedes profile release and holes precede enclosing profiles',()=>{
  const p=project([rect(10,10,90,70),rect(30,30,20,20)],{...cfg,mode:'outer'});p.items.unshift({...p.items[0],id:'pocket',config:{...cfg,mode:'pocket'}});
