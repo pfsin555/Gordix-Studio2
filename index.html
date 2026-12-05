@@ -30,11 +30,11 @@
 </div> <div class="section-heading objects-heading"><h2 data-i18n="objects"></h2><span id="count">0</span></div><div class="selection-tools"><button id="selectAll" data-i18n="selectAll"></button><button id="selectNone" data-i18n="selectNone"></button><span id="selectionCount"></span></div><div id="itemList" class="item-list"></div><p class="hint" data-i18n="selectionHint"></p><div class="row group-actions"><button id="group" data-i18n="group" disabled></button><button id="ungroup" data-i18n="ungroup" disabled></button></div><div class="row"><button id="duplicate" data-i18n="duplicate" disabled></button><button id="delete" data-i18n="delete" disabled></button></div>
  <details id="objectDetails"><summary data-i18n="objectSettings"></summary><fieldset id="objectSettings" disabled><label><span data-i18n="name"></span><input id="itemName" type="text" maxlength="80"></label><div class="fields"><label><span data-i18n="centerX"></span><input id="itemX" type="number" step="0.1"></label><label><span data-i18n="centerY"></span><input id="itemY" type="number" step="0.1"></label><label><span data-i18n="width"></span><input id="itemWidth" type="number" min="0.1" max="2440" step="0.1"></label><label><span data-i18n="height"></span><input id="itemHeight" type="number" min="0.1" max="2440" step="0.1"></label></div><label class="check-row"><input id="lockAspect" type="checkbox" checked><span data-i18n="lockAspect"></span></label><label><span data-i18n="rotation"></span><input id="itemRotation" type="number" step="1"></label></fieldset></details>
  </section>
- <footer><button id="help" class="text-button" data-i18n="help"></button><span>Studio2 / 2.9</span></footer>
+ <footer><button id="help" class="text-button" data-i18n="help"></button><span>Studio2 / 2.10</span></footer>
 </aside>
 <div class="workspace">
  <div class="toolbar"><div class="tabs" role="tablist" data-i18n-aria="view"><button id="designTab" role="tab" aria-selected="true" data-i18n="designView"></button><button id="resultTab" role="tab" aria-selected="false" data-i18n="resultView"></button></div><div class="row"><button id="boxSelect" class="toolbar-icon" data-i18n-aria="boxSelect" data-i18n-title="boxSelect"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="1" stroke-dasharray="3 3"/><path d="m15 14 5 8 1-4 3-2z"/></svg></button><button id="groupCanvas" class="toolbar-icon" data-i18n-aria="group" data-i18n-title="group"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="2" stroke-dasharray="2 3"/><rect x="6" y="6" width="7" height="7"/><rect x="11" y="11" width="7" height="7"/></svg></button><button id="undo" class="toolbar-icon" data-i18n-aria="undo" data-i18n-title="undo"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4 3 9l5 5M3 9h11a6 6 0 0 1 0 12h-3"/></svg></button><button id="redo" class="toolbar-icon" data-i18n-aria="redo" data-i18n-title="redo"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m16 4 5 5-5 5m5-5H10a6 6 0 0 0 0 12h3"/></svg></button><button id="fit" data-i18n="fit"></button></div></div>
- <div class="stage" id="stage"><div id="designView"><svg id="editor" role="img" data-i18n-aria="canvas" tabindex="0"><defs><pattern id="grid" width="10" height="10" patternUnits="userSpaceOnUse"><path d="M 10 0 L 0 0 0 10" fill="none" stroke="var(--grid)" stroke-width="0.25"/></pattern></defs><g id="drawing"></g></svg><div class="canvas-help" data-i18n="canvasHint"></div></div><div id="resultView" hidden><div id="three"></div><div class="preview-controls"><label><input id="showModel" type="checkbox" checked><span data-i18n="model"></span></label><label><input id="showPaths" type="checkbox"><span data-i18n="paths"></span></label><span class="path-legend"><i class="rapid-key"></i><span data-i18n="rapidLegend"></span><i class="cut-key"></i>G1 / G2 / G3</span><span data-i18n="orbitHint"></span></div></div><div class="axis-label" data-i18n="origin"></div></div>
+ <div class="stage" id="stage"><div id="designView"><svg id="editor" role="img" data-i18n-aria="canvas" tabindex="0"><defs><pattern id="grid" width="10" height="10" patternUnits="userSpaceOnUse"><path d="M 10 0 L 0 0 0 10" fill="none" stroke="var(--grid)" stroke-width="0.25"/></pattern></defs><g id="drawing"></g></svg><div class="canvas-help" data-i18n="canvasHint"></div></div><div id="resultView" hidden><div id="three"></div><div class="preview-controls"><label><input id="showModel" type="checkbox" checked><span data-i18n="model"></span></label><label><input id="showPaths" type="checkbox"><span data-i18n="paths"></span></label><label data-i18n-title="artworkOverlayHint"><input id="showDesign" type="checkbox"><span data-i18n="artworkOverlay"></span></label><span class="path-legend"><i class="rapid-key"></i><span data-i18n="rapidLegend"></span><i class="cut-key"></i>G1 / G2 / G3</span><span data-i18n="orbitHint"></span></div></div><div class="axis-label" data-i18n="origin"></div></div>
  <div class="statusbar"><span id="status" role="status" aria-live="polite"></span><span id="dimensions"></span></div><div class="metrics"><div><small data-i18n="cutDistance"></small><strong id="cutMetric">—</strong></div><div><small data-i18n="rapidDistance"></small><strong id="rapidMetric">—</strong></div><div><small data-i18n="estimatedTime"></small><strong id="timeMetric">—</strong></div><div><small data-i18n="mesh"></small><strong id="resolutionMetric">—</strong></div></div><div id="warnings" class="warnings" hidden></div>
 </div>
 <aside class="settings">
@@ -3108,14 +3108,21 @@ return {prepareCuts,envelopeIndex,heightAt,materialSections,materialFromCuts};
 })();
 __modules["src/path-display.js"]=(()=>{
 const PATH_COLORS=Object.freeze({rapid:0xef4444,cutting:0x22c55e});
+const DESIGN_COLOR=0x3b82f6;
+// Source artwork is drawn before cutter compensation, always on the stock top.
+function designSegments(paths){const segments=[];
+ for(const path of paths){const points=path.points;if(points.length<2)continue;
+  const count=points.length-1+(path.closed?1:0);for(let i=0;i<count;i++){const a=points[i],b=points[(i+1)%points.length];if(Math.hypot(a.x-b.x,a.y-b.y)<1e-9)continue;segments.push(a.x,a.y,0,b.x,b.y,0);}
+ }return segments;
+}
 function pathSegments(moves){const rapid=[],cutting=[];for(const m of linearMoves(moves))(m.rapid?rapid:cutting).push(m.from.x,m.from.y,m.from.z,m.to.x,m.to.y,m.to.z);return {rapid,cutting};}
 const {linearMoves}=__modules["src/arcs.js"];
 
-return {PATH_COLORS,pathSegments};
+return {PATH_COLORS,DESIGN_COLOR,designSegments,pathSegments};
 })();
 __modules["src/preview.js"]=(()=>{
 const {envelopeIndex,heightAt}=__modules["src/material.js"];
-const {pathSegments,PATH_COLORS}=__modules["src/path-display.js"];
+const {pathSegments,PATH_COLORS,designSegments,DESIGN_COLOR}=__modules["src/path-display.js"];
 class Preview{
  constructor(container){const T=window.THREE;if(!T)throw Error('3D 函式庫未載入。');this.T=T;this.container=container;
   this.scene=new T.Scene();this.scene.background=new T.Color('#111a25');this.camera=new T.PerspectiveCamera(40,1,0.1,20000);this.camera.up.set(0,0,1);
@@ -3124,10 +3131,15 @@ class Preview{
   this.scene.add(new T.HemisphereLight(0xffffff,0x5c4631,0.9));const light=new T.DirectionalLight(0xffffff,0.65);light.position.set(100,-200,500);this.scene.add(light);
   this.group=new T.Group();this.scene.add(this.group);new ResizeObserver(()=>this.resize()).observe(container);this.resize();
  }
- clear(){this.group.traverse(o=>{o.geometry?.dispose();if(Array.isArray(o.material))o.material.forEach(m=>m.dispose());else o.material?.dispose();});this.group.clear();this.paths=null;this.model=null;}
+ clear(){this.group.traverse(o=>{o.geometry?.dispose();if(Array.isArray(o.material))o.material.forEach(m=>m.dispose());else o.material?.dispose();});this.group.clear();this.paths=null;this.model=null;this.design=null;this.designPaths=[];}
  setTheme(theme){this.scene.background.set(theme==='dark'?'#111a25':'#e5ebf1');this.render();}
- setVisibility(model,paths){if(this.model)this.model.visible=model;if(this.paths)this.paths.visible=paths;this.render();}
- show(plan,simulation,{preserveCamera=false}={}){
+ setVisibility(model,paths,design=false){if(this.model)this.model.visible=model;if(this.paths)this.paths.visible=paths;
+  if(design&&!this.design){const T=this.T,positions=designSegments(this.designPaths||[]);this.design=new T.Group();
+   if(positions.length){const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));const lines=new T.LineSegments(geometry,new T.LineBasicMaterial({color:DESIGN_COLOR,depthTest:false,depthWrite:false,transparent:true,opacity:0.95}));lines.renderOrder=12;this.design.add(lines);}this.group.add(this.design);
+  }
+  if(this.design)this.design.visible=design;this.render();
+ }
+ show(plan,simulation,{preserveCamera=false,designPaths=[]}={}){
   this.clear();const T=this.T,{width:w,height:h,thickness:t}=plan.stock,sim=simulation,beige=[],brown=[],walls=[],bottom=-t;
   const tri=(out,a,b,c)=>out.push(a.x,a.y,a.z,b.x,b.y,b.z,c.x,c.y,c.z);
   function faces(shape,callback){const points=[shape.outer,...shape.holes].flat(),outer=shape.outer.map(p=>new T.Vector2(p.x,p.y)),holes=shape.holes.map(L=>L.map(p=>new T.Vector2(p.x,p.y)));
@@ -3152,9 +3164,9 @@ class Preview{
   };mesh(beige,0xd8c3a1);mesh(brown,0x67452c,sim.curved);mesh(walls,0x67452c);
   if(sim.passLines?.length){const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.Float32BufferAttribute(sim.passLines,3));const lines=new T.LineSegments(geometry,new T.LineBasicMaterial({color:0xb58b67,transparent:true,opacity:0.32,depthTest:true,depthWrite:false}));lines.renderOrder=2;this.model.add(lines);}
   this.paths=new T.Group();const segments=pathSegments(plan.moves);for(const kind of ['cutting','rapid']){if(!segments[kind].length)continue;const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.Float32BufferAttribute(segments[kind],3));const lines=new T.LineSegments(geometry,new T.LineBasicMaterial({color:PATH_COLORS[kind],depthTest:false,transparent:true,opacity:0.9}));lines.renderOrder=kind==='rapid'?11:10;this.paths.add(lines);}this.group.add(this.paths);
-  this.stock=plan.stock;this.setVisibility(document.querySelector('#showModel')?.checked!==false,!!document.querySelector('#showPaths')?.checked);if(!preserveCamera)this.home();
+  this.stock=plan.stock;this.designPaths=designPaths;this.setVisibility(document.querySelector('#showModel')?.checked!==false,!!document.querySelector('#showPaths')?.checked,!!document.querySelector('#showDesign')?.checked);if(!preserveCamera)this.home();
  }
- blank(stock){const {width:w,height:h}=stock,outer=[{x:-w/2,y:-h/2},{x:w/2,y:-h/2},{x:w/2,y:h/2},{x:-w/2,y:h/2}],shape={outer,holes:[]};this.show({stock,moves:[]},{stockFaces:[shape],bottomFaces:[shape],surfaces:[],walls:[],cuts:[],curved:false});}
+ blank(stock,designPaths=[]){const {width:w,height:h}=stock,outer=[{x:-w/2,y:-h/2},{x:w/2,y:-h/2},{x:w/2,y:h/2},{x:-w/2,y:h/2}],shape={outer,holes:[]};this.show({stock,moves:[]},{stockFaces:[shape],bottomFaces:[shape],surfaces:[],walls:[],cuts:[],curved:false},{designPaths});}
  home(){if(!this.stock)return;const d=Math.max(this.stock.width,this.stock.height,this.stock.thickness*2);this.controls.target.set(0,0,-this.stock.thickness/3);this.camera.position.set(d*0.9,-d*1.1,d*1.2);this.controls.update();this.render();}
  resize(){const w=Math.max(1,this.container.clientWidth),h=Math.max(1,this.container.clientHeight);this.renderer.setSize(w,h);this.camera.aspect=w/h;this.camera.updateProjectionMatrix();this.render();}
  render(){this.renderer.render(this.scene,this.camera);}
@@ -3378,6 +3390,10 @@ Object.assign(messages,{useArcs:['啟用 G2／G3 圓弧','Enable G2/G3 arcs','G2
 
 messages.helpBody=messages.helpBody.map((body,i)=>body+"\n"+["開啟預覽後，步距、深度與刀具會自動更新3D，連續輸入以最後設定為準。更新中或參數錯誤時不匯出舊刀路。順序為V→槽→內（含鑽孔）→外；同刀連續工序預設合檔，可勾選全部工序分開。G-code最多兩位小數，G2/G3預設關閉；勾選後在含取整誤差小於0.1 mm下合併，真圓可一條指令。未勾選使用G1與路徑精度。兩個選項隨gx儲存。","After opening Preview, stepover, depth and tool edits update 3D automatically using the latest input. Export stays disabled while updating or invalid. Order: V → pocket → inside/drilling → outside; consecutive same-tool operations merge by default, or split every operation. G-code uses at most two decimals. G2/G3 are opt-in and merge below 0.1 mm total error including rounding; exact circles may use one command. Otherwise G1 uses path tolerance. Both options save in gx.","プレビュー表示後、パス間隔・深さ・工具の編集で最新値の3Dへ自動更新します。更新中や無効値では旧経路を出力できません。V→ポケット→内側・穴→外側の順に、同じ工具の連続工程は標準で統合し、全工程分割も選べます。G-codeは小数2桁まで。G2/G3は標準オフ、オンでは丸めを含め0.1 mm未満で統合し、真円は1指令にできます。オフでは経路精度によるG1。両設定はgxに保存されます。"][i]);
 
+Object.assign(messages,{artworkOverlay:['設計稿','Artwork','原稿'],artworkOverlayHint:['在 Z0 以藍線顯示原始設計輪廓（刀徑補償前）。','Show original artwork outlines in blue at Z0, before cutter compensation.','Z0 に工具径補正前の元の輪郭を青線で表示します。']});
+
+messages.helpBody=messages.helpBody.map((body,i)=>body+"\n"+["3D預覽可勾選設計稿，在Z0以藍線對照刀徑補償前的原輪廓；與模型及G-code路徑各自獨立顯示，不影響加工輸出。","Check Artwork in 3D Preview to display original outlines in blue at Z0 before cutter compensation. Artwork, model and G-code paths have independent visibility; machining output is unchanged.","3Dプレビューの「原稿」で工具径補正前の輪郭をZ0に青線で表示できます。モデル・G-code経路とは個別に表示し、加工出力には影響しません。"][i]);
+
 return {messages,setLanguage,t,translateDOM,localizeError};
 })();
 __modules["src/app.js"]=(()=>{
@@ -3492,7 +3508,7 @@ function createDesign(geometry,nameKey,name,config={}){
 }
 function add(geometry,nameKey,name,config={}){if(state.items.length>=200)throw Error('objectLimit');const item=createDesign(geometry,nameKey,name,config);state.items.push(item);selectIds([item.id]);return item;}
 function setView(next){view=next;$('#boxSelect').hidden=next!=='design';$('#groupCanvas').hidden=next!=='design';$('#designView').hidden=next!=='design';$('#resultView').hidden=next!=='result';$('#designTab').setAttribute('aria-selected',String(next==='design'));$('#resultTab').setAttribute('aria-selected',String(next==='result'));
- if(next==='result'){try{if(!preview)preview=new Preview($('#three'));if(!plan)preview.blank(state.stock);preview.setTheme(prefs.theme);preview.resize();}catch(e){status('previewError',{error:localizeError(e.message)},'error');}}
+ if(next==='result'){try{if(!preview)preview=new Preview($('#three'));if(!plan)preview.blank(state.stock,state.items.flatMap(worldPaths));preview.setTheme(prefs.theme);preview.resize();}catch(e){status('previewError',{error:localizeError(e.message)},'error');}}
 }
 function preferences(){setLanguage(prefs.language);document.documentElement.dataset.theme=prefs.theme;translateDOM();$('#lightTheme').setAttribute('aria-pressed',String(prefs.theme==='light'));$('#darkTheme').setAttribute('aria-pressed',String(prefs.theme==='dark'));$('#language').value=prefs.language;preview?.setTheme(prefs.theme);render();renderTools();updateStatus();try{if(!qaMode)localStorage.setItem('gordix-preferences',JSON.stringify(prefs));}catch{}}
 $('#lightTheme').onclick=()=>{prefs.theme='light';preferences();};$('#darkTheme').onclick=()=>{prefs.theme='dark';preferences();};$('#language').onchange=e=>{prefs.language=e.target.value;preferences();};
@@ -3560,12 +3576,13 @@ $('#editor').onpointermove=e=>{if(boxDrag){boxDrag.current=pointer(e);const m=$(
 function endDrag(e){if(boxDrag){const box=boxDrag;boxDrag=null;if(e?.type!=='pointercancel'){const hits=box.moved?itemsInRect(state.items,selectionRect(box.start,box.current)):[];selectIds(box.additive?[...box.base,...hits]:hits);persist();}boxSelectMode=false;}drag=null;render();}$('#editor').onpointerup=endDrag;$('#editor').onpointercancel=endDrag;$('#editor').onlostpointercapture=()=>{if(drag||boxDrag)endDrag({type:'pointercancel'});};
 $('#editor').addEventListener('wheel',e=>{e.preventDefault();const svg=$('#editor'),p=pointer(e),v=svg.viewBox.baseVal,f=e.deltaY>0?1.12:0.89,w=Math.max(5,Math.min(6000,v.width*f)),ratio=w/v.width,h=v.height*ratio,py=state.stock.height/2-p.y,px=p.x+state.stock.width/2;svg.setAttribute('viewBox',[px+(v.x-px)*ratio,py+(v.y-py)*ratio,w,h].join(' '));draw();},{passive:false});
 new ResizeObserver(()=>draw()).observe($('#editor'));
-$('#designTab').onclick=()=>setView('design');$('#resultTab').onclick=()=>{setView('result');if(!plan&&state.items.some(i=>i.enabled!==false))generate({automatic:true});};$('#showPaths').onchange=$('#showModel').onchange=()=>preview?.setVisibility($('#showModel').checked,$('#showPaths').checked);
+$('#designTab').onclick=()=>setView('design');$('#resultTab').onclick=()=>{setView('result');if(!plan&&state.items.some(i=>i.enabled!==false))generate({automatic:true});};$('#showDesign').onchange=$('#showPaths').onchange=$('#showModel').onchange=()=>preview?.setVisibility($('#showModel').checked,$('#showPaths').checked,$('#showDesign').checked);
 function generate({reusePlan=false,automatic=false,showResult=true}={}){
  clearTimeout(previewTimer);previewTimer=null;previewRequested=true;
+ const designPaths=state.items.flatMap(worldPaths);
  const previous=reusePlan?plan:null;if(worker)worker.terminate();plan=null;const id=++job;try{worker=createPathWorker();}catch(e){status('workerError',{error:e.message},'error');return;}$('#generate').disabled=true;$('#previewMode').disabled=true;$('#generate').textContent=t('generating');$('#export').disabled=true;status(previous?'buildingPreview':'planning',{},'busy');
  worker.onmessage=({data})=>{if(data.id!==job)return;if(data.phase){status('buildingPreview',{},'busy');return;}worker?.terminate();worker=null;$('#generate').disabled=false;$('#previewMode').disabled=false;if(data.error){plan=null;$('#generate').textContent=t('generate');errorStatus(data.error);return;}
-  plan=data.plan;generated=true;if(showResult&&(!automatic||view==='result'))setView('result');try{preview?.show(plan,data.simulation,{preserveCamera:automatic});}catch(e){status('previewError',{error:localizeError(e.message)},'error');return;}
+  plan=data.plan;generated=true;if(showResult&&(!automatic||view==='result'))setView('result');try{preview?.show(plan,data.simulation,{preserveCamera:automatic,designPaths});}catch(e){status('previewError',{error:localizeError(e.message)},'error');return;}
   $('#generate').textContent=t('regenerate');$('#export').disabled=false;$('#cutMetric').textContent=(plan.stats.cutLength/1000).toFixed(2)+' m';$('#rapidMetric').textContent=(plan.stats.rapidLength/1000).toFixed(2)+' m';$('#timeMetric').textContent=(plan.stats.seconds/60).toFixed(1)+' min';$('#resolutionMetric').textContent=data.simulation.cell.toFixed(2)+' mm';$('#warnings').hidden=false;renderWarnings();status('complete',{ops:plan.operations.length,points:plan.stats.points.toLocaleString()});
  };
  worker.onerror=e=>{worker?.terminate();worker=null;$('#generate').disabled=false;$('#previewMode').disabled=false;$('#generate').textContent=t('generate');status('workerError',{error:e.message},'error');};

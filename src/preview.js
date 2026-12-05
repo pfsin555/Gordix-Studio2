@@ -1,5 +1,5 @@
 import {envelopeIndex,heightAt} from './material.js';
-import {pathSegments,PATH_COLORS} from './path-display.js';
+import {pathSegments,PATH_COLORS,designSegments,DESIGN_COLOR} from './path-display.js';
 export class Preview{
  constructor(container){const T=window.THREE;if(!T)throw Error('3D 函式庫未載入。');this.T=T;this.container=container;
   this.scene=new T.Scene();this.scene.background=new T.Color('#111a25');this.camera=new T.PerspectiveCamera(40,1,0.1,20000);this.camera.up.set(0,0,1);
@@ -8,10 +8,15 @@ export class Preview{
   this.scene.add(new T.HemisphereLight(0xffffff,0x5c4631,0.9));const light=new T.DirectionalLight(0xffffff,0.65);light.position.set(100,-200,500);this.scene.add(light);
   this.group=new T.Group();this.scene.add(this.group);new ResizeObserver(()=>this.resize()).observe(container);this.resize();
  }
- clear(){this.group.traverse(o=>{o.geometry?.dispose();if(Array.isArray(o.material))o.material.forEach(m=>m.dispose());else o.material?.dispose();});this.group.clear();this.paths=null;this.model=null;}
+ clear(){this.group.traverse(o=>{o.geometry?.dispose();if(Array.isArray(o.material))o.material.forEach(m=>m.dispose());else o.material?.dispose();});this.group.clear();this.paths=null;this.model=null;this.design=null;this.designPaths=[];}
  setTheme(theme){this.scene.background.set(theme==='dark'?'#111a25':'#e5ebf1');this.render();}
- setVisibility(model,paths){if(this.model)this.model.visible=model;if(this.paths)this.paths.visible=paths;this.render();}
- show(plan,simulation,{preserveCamera=false}={}){
+ setVisibility(model,paths,design=false){if(this.model)this.model.visible=model;if(this.paths)this.paths.visible=paths;
+  if(design&&!this.design){const T=this.T,positions=designSegments(this.designPaths||[]);this.design=new T.Group();
+   if(positions.length){const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));const lines=new T.LineSegments(geometry,new T.LineBasicMaterial({color:DESIGN_COLOR,depthTest:false,depthWrite:false,transparent:true,opacity:0.95}));lines.renderOrder=12;this.design.add(lines);}this.group.add(this.design);
+  }
+  if(this.design)this.design.visible=design;this.render();
+ }
+ show(plan,simulation,{preserveCamera=false,designPaths=[]}={}){
   this.clear();const T=this.T,{width:w,height:h,thickness:t}=plan.stock,sim=simulation,beige=[],brown=[],walls=[],bottom=-t;
   const tri=(out,a,b,c)=>out.push(a.x,a.y,a.z,b.x,b.y,b.z,c.x,c.y,c.z);
   function faces(shape,callback){const points=[shape.outer,...shape.holes].flat(),outer=shape.outer.map(p=>new T.Vector2(p.x,p.y)),holes=shape.holes.map(L=>L.map(p=>new T.Vector2(p.x,p.y)));
@@ -36,9 +41,9 @@ export class Preview{
   };mesh(beige,0xd8c3a1);mesh(brown,0x67452c,sim.curved);mesh(walls,0x67452c);
   if(sim.passLines?.length){const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.Float32BufferAttribute(sim.passLines,3));const lines=new T.LineSegments(geometry,new T.LineBasicMaterial({color:0xb58b67,transparent:true,opacity:0.32,depthTest:true,depthWrite:false}));lines.renderOrder=2;this.model.add(lines);}
   this.paths=new T.Group();const segments=pathSegments(plan.moves);for(const kind of ['cutting','rapid']){if(!segments[kind].length)continue;const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.Float32BufferAttribute(segments[kind],3));const lines=new T.LineSegments(geometry,new T.LineBasicMaterial({color:PATH_COLORS[kind],depthTest:false,transparent:true,opacity:0.9}));lines.renderOrder=kind==='rapid'?11:10;this.paths.add(lines);}this.group.add(this.paths);
-  this.stock=plan.stock;this.setVisibility(document.querySelector('#showModel')?.checked!==false,!!document.querySelector('#showPaths')?.checked);if(!preserveCamera)this.home();
+  this.stock=plan.stock;this.designPaths=designPaths;this.setVisibility(document.querySelector('#showModel')?.checked!==false,!!document.querySelector('#showPaths')?.checked,!!document.querySelector('#showDesign')?.checked);if(!preserveCamera)this.home();
  }
- blank(stock){const {width:w,height:h}=stock,outer=[{x:-w/2,y:-h/2},{x:w/2,y:-h/2},{x:w/2,y:h/2},{x:-w/2,y:h/2}],shape={outer,holes:[]};this.show({stock,moves:[]},{stockFaces:[shape],bottomFaces:[shape],surfaces:[],walls:[],cuts:[],curved:false});}
+ blank(stock,designPaths=[]){const {width:w,height:h}=stock,outer=[{x:-w/2,y:-h/2},{x:w/2,y:-h/2},{x:w/2,y:h/2},{x:-w/2,y:h/2}],shape={outer,holes:[]};this.show({stock,moves:[]},{stockFaces:[shape],bottomFaces:[shape],surfaces:[],walls:[],cuts:[],curved:false},{designPaths});}
  home(){if(!this.stock)return;const d=Math.max(this.stock.width,this.stock.height,this.stock.thickness*2);this.controls.target.set(0,0,-this.stock.thickness/3);this.camera.position.set(d*0.9,-d*1.1,d*1.2);this.controls.update();this.render();}
  resize(){const w=Math.max(1,this.container.clientWidth),h=Math.max(1,this.container.clientHeight);this.renderer.setSize(w,h);this.camera.aspect=w/h;this.camera.updateProjectionMatrix();this.render();}
  render(){this.renderer.render(this.scene,this.camera);}
