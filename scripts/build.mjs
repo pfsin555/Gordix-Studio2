@@ -11,11 +11,11 @@ export function bundle(entry){
  function visit(file){
   file=id(file);if(modules.has(file))return;if(visiting.has(file))throw Error('Circular module: '+file);visiting.add(file);
   let code=read(file),exports=new Set();
-  code=code.replace(/import\s*\{([^}]+)\}\s*from\s*['"]([^'"]+)['"];?/g,(_,bindings,relative)=>{
+  code=code.replace(/^\s*import\s*\{([^}]+)\}\s*from\s*['"]([^'"]+)['"];?/gm,(_,bindings,relative)=>{
    const dependency=id(path.posix.normalize(path.posix.join(path.posix.dirname(file),relative)));visit(dependency);
    return 'const {'+bindings.replace(/\s+as\s+/g,':')+'}=__modules['+JSON.stringify(dependency)+'];';
   });
-  code=code.replace(/import\s*['"]([^'"]+)['"];?/g,(_,relative)=>{
+  code=code.replace(/^\s*import\s*['"]([^'"]+)['"];?/gm,(_,relative)=>{
    if(relative.endsWith('vendor/clipper.js'))return '';throw Error('Unsupported bare import: '+relative);
   });
   code=code.replace(/export\s+(?=(?:async\s+)?(?:function|class|const|let|var)\b)/g,'');

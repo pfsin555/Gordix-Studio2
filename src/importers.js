@@ -1,3 +1,4 @@
+import {traceContours} from './tracing.js';
 import { flattenSVGPath } from './svg-path.js';
 export function simplify(points,tol=0.08){
  if(points.length<3)return points;
@@ -98,35 +99,25 @@ export function svgPaths(source,tolerance=0.05){
  }finally{host.remove();}
  const result=normalize(paths);result.importWidth=svgWidthMm(svg.getAttribute('width'),svg.getAttribute('viewBox'),svg.getAttribute('height'),result.width/result.height);return result;
 }
-export function tracePixels(data,width,height,threshold=160,tolerance=0.8){
- const on=(x,y)=>x>=0&&y>=0&&x<width&&y<height&&data[(y*width+x)*4+3]>100&&(data[(y*width+x)*4]*0.2126+data[(y*width+x)*4+1]*0.7152+data[(y*width+x)*4+2]*0.0722)<threshold;
- const edges=new Map(),key=(x,y)=>y*(width+1)+x;
- function add(x,y,a,b){const k=key(x,y);if(!edges.has(k))edges.set(k,[]);edges.get(k).push(key(a,b));}
- for(let y=0;y<height;y++)for(let x=0;x<width;x++)if(on(x,y)){
-  if(!on(x,y-1))add(x,y,x+1,y);if(!on(x+1,y))add(x+1,y,x+1,y+1);
-  if(!on(x,y+1))add(x+1,y+1,x,y+1);if(!on(x-1,y))add(x,y+1,x,y);
- }
- const paths=[];let vertices=0;
- while(edges.size){const first=edges.keys().next().value;let k=first,pts=[],limit=0;
-  do {pts.push({x:k%(width+1),y:height-Math.floor(k/(width+1))});const list=edges.get(k);if(!list?.length)break;const next=list.pop();if(!list.length)edges.delete(k);k=next;if(++limit>width*height*4)throw Error('圖片輪廓無法閉合。');}while(k!==first);
-  if(pts.length>=4){pts.push(pts[0]);pts=simplify(pts,tolerance);pts.pop();if(pts.length>=3){vertices+=pts.length;if(vertices>100000)throw Error('圖片輪廓過於複雜，請降低解析度或移除雜點。');paths.push({points:pts,closed:true});}}
- }return normalize(paths);
+export function tracePixels(data,width,height,threshold=160,tolerance=0.6){return normalize(traceContours(data,width,height,threshold,tolerance));}
+export async function rasterFile(file){
+ if(file.size>25*1024*1024)throw Error('圖片超過 25 MiB。');
+ if(!/\.(png|jpe?g|bmp|webp)$/i.test(file.name))throw Error('請上傳 PNG、JPG、BMP、WebP 或 SVG。');
+ const bitmap=await createImageBitmap(file);try{const scale=Math.min(1,1600/Math.max(bitmap.width,bitmap.height)),canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));const ctx=canvas.getContext('2d',{willReadFrequently:true});ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);return {data:ctx.getImageData(0,0,canvas.width,canvas.height).data,width:canvas.width,height:canvas.height};}finally{bitmap.close();}
 }
 export async function imageFile(file,threshold=160){
  if(file.size>25*1024*1024)throw Error('圖片超過 25 MiB。');
  if(/\.svg$/i.test(file.name))return svgPaths(await file.text());
  if(!/\.(png|jpe?g|bmp|webp)$/i.test(file.name))throw Error('請上傳 PNG、JPG、BMP、WebP 或 SVG。');
- const bitmap=await createImageBitmap(file);try{
-  const scale=Math.min(1,1000/Math.max(bitmap.width,bitmap.height)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(bitmap.width*scale));c.height=Math.max(1,Math.round(bitmap.height*scale));
-  const ctx=c.getContext('2d',{willReadFrequently:true});ctx.drawImage(bitmap,0,0,c.width,c.height);return tracePixels(ctx.getImageData(0,0,c.width,c.height).data,c.width,c.height,threshold);
- }finally{bitmap.close();}
+ const raster=await rasterFile(file);return tracePixels(raster.data,raster.width,raster.height,threshold);
 }
+
 export async function textPaths(text,font='sans-serif'){
  if(!text.trim())throw Error('請先輸入文字。');if(text.length>120)throw Error('每個文字物件最多 120 字。');
- const c=document.createElement('canvas'),ctx=c.getContext('2d',{willReadFrequently:true}),size=120;await document.fonts.load(`${size}px ${font}`,text);
+ const c=document.createElement('canvas'),ctx=c.getContext('2d',{willReadFrequently:true}),size=240;await document.fonts.load(`${size}px ${font}`,text);
  ctx.font=`bold ${size}px ${font}`;const lines=text.split('\n'),width=Math.max(...lines.map(l=>ctx.measureText(l).width));
- if(width>12000||lines.length>20)throw Error('文字過長，請分成多個物件。');c.width=Math.ceil(width)+30;c.height=lines.length*150+30;
- ctx.font=`bold ${size}px ${font}`;ctx.fillStyle='#000';ctx.textBaseline='top';lines.forEach((l,i)=>ctx.fillText(l,15,15+i*150));
+ if(width>24000||lines.length>20)throw Error('文字過長，請分成多個物件。');const rawW=Math.ceil(width)+60,rawH=lines.length*300+60,scale=Math.min(1,12000/rawW,Math.sqrt(8000000/(rawW*rawH)));c.width=Math.ceil(rawW*scale);c.height=Math.ceil(rawH*scale);ctx.scale(scale,scale);
+ ctx.font=`bold ${size}px ${font}`;ctx.fillStyle='#000';ctx.textBaseline='top';lines.forEach((l,i)=>ctx.fillText(l,30,30+i*300));
  return tracePixels(ctx.getImageData(0,0,c.width,c.height).data,c.width,c.height,180,0.6);
 }
 export function worldPaths(item){const r=item.rotation*Math.PI/180,cs=Math.cos(r),sn=Math.sin(r);return item.geometry.paths.map(s=>({...s,points:s.points.map(p=>{

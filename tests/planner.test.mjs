@@ -87,9 +87,9 @@ test('small circular V-carve produces finite nonempty drill-like detail',()=>{
  const circle=Array.from({length:96},(_,i)=>({x:30+Math.cos(i*Math.PI/48),y:30+Math.sin(i*Math.PI/48)}));
  const s=vcarve(region([circle]),{...cfg,mode:'vcarve',diameter:6});assert(s.length>0);assert(s.some(s=>s.points.some(p=>p.z<-0.5)));assert(s.every(s=>s.points.every(p=>Number.isFinite(p.z))));
 });
-test('mixed flat/V tools get a manual tool change stop in the exported program',()=>{
+test('mixed flat/V tools must be exported as separate programs',()=>{
  const p=project([rect(10,10,50,40)]);p.items.push({id:'v',name:'V',config:{...cfg,mode:'vcarve',diameter:6},paths:[{points:rect(70,20,20,25).map(p=>({x:p.x-stock.width/2,y:p.y-stock.height/2})),closed:true}]});
- const code=gcode(planProject(p));assert(code.includes('M0\n'));assert(code.includes('re-zero Z'));
+ assert.throws(()=>gcode(planProject(p)),/splitToolPrograms/);
 });
 test('simulation ignores rapid moves and preserves uncut stock',()=>{
  const s=simulate({stock,operations:[{config:cfg}],moves:[{from:{x:20,y:20,z:-3},to:{x:60,y:20,z:-3},rapid:true,op:0}]},100);assert(s.heights.every(z=>z===0));

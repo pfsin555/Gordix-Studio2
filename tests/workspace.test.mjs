@@ -44,7 +44,7 @@ test('shape insertion is restricted to circle, rectangle and polygons with 3–3
 test('.gx project round-trip retains custom tool library, transforms and chosen tool',()=>{
  const p=newProject();const tool=validateTool({id:'a',name:'Custom',type:'flat',diameter:4,angle:90});p.tools.push(tool);
  p.items.push({id:'shape',name:'Test',geometry:shapeGeometry('polygon',7),x:50,y:60,width:30,height:20,rotation:37,config:applyTool(DEFAULT_CONFIG,tool)});p.selected='shape';
- const out=readProject(JSON.parse(JSON.stringify(p)));assert.equal(out.version,4);assert.equal(out.tools.length,4);assert.equal(out.items[0].config.toolId,'a');assert.equal(out.items[0].config.diameter,4);assert.equal(out.items[0].rotation,37);assert.equal(out.selected,'shape');assert.equal(out.items[0].geometry.paths[0].points.length,7);
+ const out=readProject(JSON.parse(JSON.stringify(p)));assert.equal(out.version,5);assert.equal(out.tools.length,4);assert.equal(out.items[0].config.toolId,'a');assert.equal(out.items[0].config.diameter,4);assert.equal(out.items[0].rotation,37);assert.equal(out.selected,'shape');assert.equal(out.items[0].geometry.paths[0].points.length,7);
 });
 test('legacy project migration retains cutter geometry but overrides fixed machine parameters',()=>{
  const p={version:2,stock:{width:100,height:100,thickness:10},items:[{id:'old',name:'Legacy',geometry:shapeGeometry('rect'),x:50,y:50,width:20,height:20,rotation:0,config:{...DEFAULT_CONFIG,diameter:3.175,safeZ:5,plunge:600,spindle:12000}}],selected:'old'};

@@ -189,10 +189,11 @@ export function planProject(project){
  }
  return {stock:project.stock,operations,moves,warnings,stats:{cutLength,rapidLength,seconds,points:totalPoints}};
 }
+export const toolKey=c=>[c.toolId||'',c.mode==='vcarve'?'v':c.toolType||'flat',c.diameter,c.mode==='vcarve'?c.angle:0].join('|');
 export function gcode(plan){
+ if(new Set(plan.operations.map(op=>toolKey(op.config))).size>1)throw Error('splitToolPrograms');
  const f=n=>Number(n.toFixed(4)).toString(),lines=['(GORDIX Studio2 | mm | XY origin stock center | Z0 stock top; cutting Z negative)','G21','G90','G17','G94','M5'];let op=-1,position={x:null,y:null,z:null},feed=null;
- for(const m of plan.moves){if(m.op!==op){const previous=op>=0?plan.operations[op].config:null;op=m.op;const c=plan.operations[op].config;lines.push('M5',`(Operation ${op+1}: ${c.mode}; tool diameter ${f(c.diameter)} mm)`,`G0 Z${f(c.safeZ)}`);
-   if(previous&&((previous.toolId&&c.toolId&&previous.toolId!==c.toolId)||previous.diameter!==c.diameter||(previous.mode==='vcarve')!==(c.mode==='vcarve')||(c.mode==='vcarve'&&previous.angle!==c.angle)))lines.push('(Change tool and re-zero Z before resume)','M0');
+ for(const m of plan.moves){if(m.op!==op){op=m.op;const c=plan.operations[op].config;lines.push('M5',`(Operation ${op+1}: ${c.mode}; tool diameter ${f(c.diameter)} mm)`,`G0 Z${f(c.safeZ)}`);
    lines.push('M3');position={x:null,y:null,z:f(c.safeZ)};feed=null;}
   const words=[];for(const axis of ['x','y','z']){const value=f(m.to[axis]);if(position[axis]!==value){words.push(axis.toUpperCase()+value);position[axis]=value;}}
   if(!words.length)continue;

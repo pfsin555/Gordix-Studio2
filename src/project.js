@@ -1,7 +1,7 @@
 import {defaultTools,validateTool,machineConfig,applyTool,toolForMode,toolCompatible,stockValid} from './config.js';
-export function newProject(tools=defaultTools()){return {version:4,origin:'center',stock:{width:300,height:200,thickness:12},items:[],tools:tools.map(t=>({...t})),selected:null};}
+export function newProject(tools=defaultTools()){return {version:5,origin:'center',stock:{width:300,height:200,thickness:12},items:[],tools:tools.map(t=>({...t})),selected:null,selection:[]};}
 export function readProject(p){
- if(!p||![2,3,4].includes(p.version)||!Array.isArray(p.items)||p.items.length>200)throw Error('invalidProject');
+ if(!p||![2,3,4,5].includes(p.version)||!Array.isArray(p.items)||p.items.length>200)throw Error('invalidProject');
  if(!stockValid(p.stock))throw Error('invalidStock');
  const result=newProject(p.tools?.length?p.tools.map(validateTool):defaultTools());
  const ids=new Set();for(const t of result.tools){if(ids.has(t.id))throw Error('invalidTool');ids.add(t.id);}
@@ -21,7 +21,9 @@ export function readProject(p){
   }
   tool ||= toolForMode(result.tools,config.mode);config=applyTool(config,tool);
   const legacy=p.version<4&&p.origin!=='center';
-  result.items.push({id:item.id,name:item.name.slice(0,80),nameKey:typeof item.nameKey==='string'?item.nameKey:undefined,layer:typeof item.layer==='string'?item.layer.slice(0,80):undefined,geometry:{paths},x:item.x-(legacy?p.stock.width/2:0),y:item.y-(legacy?p.stock.height/2:0),width:item.width,height:item.height,rotation:item.rotation,lockAspect:item.lockAspect!==false,enabled:item.enabled!==false,config});
+  let members;
+  if(item.members){if(!Array.isArray(item.members)||!item.members.length||item.members.length>200)throw Error('invalidProject');members=item.members.map(m=>{if(!m||typeof m.id!=='string'||ids.has(m.id)||typeof m.name!=='string'||!Array.isArray(m.paths)||!m.config)throw Error('invalidProject');ids.add(m.id);const paths=m.paths.map(s=>{if(typeof s.closed!=='boolean'||!Array.isArray(s.points))throw Error('invalidProject');return {closed:s.closed,points:s.points.map(v=>{if(!Number.isFinite(v.x)||!Number.isFinite(v.y)||Math.abs(v.x)>10||Math.abs(v.y)>10||++count>200000)throw Error('invalidProject');return {x:v.x,y:v.y};})};});const tool=toolForMode(result.tools,m.config.mode,m.config.toolId);return {id:m.id,name:m.name.slice(0,80),nameKey:typeof m.nameKey==='string'?m.nameKey:undefined,suggestion:['suggestOpen','suggestHole','suggestOutline','suggestArtwork'].includes(m.suggestion)?m.suggestion:undefined,paths,enabled:m.enabled!==false,config:applyTool(m.config,tool)};});}
+  result.items.push({id:item.id,name:item.name.slice(0,80),nameKey:typeof item.nameKey==='string'?item.nameKey:undefined,layer:typeof item.layer==='string'?item.layer.slice(0,80):undefined,suggestion:['suggestOpen','suggestHole','suggestOutline','suggestArtwork'].includes(item.suggestion)?item.suggestion:undefined,geometry:{paths},x:item.x-(legacy?p.stock.width/2:0),y:item.y-(legacy?p.stock.height/2:0),width:item.width,height:item.height,rotation:item.rotation,lockAspect:item.lockAspect!==false,enabled:item.enabled!==false,...(members?{members}:{}),config});
  }
- result.selected=ids.has(p.selected)?p.selected:null;return result;
+ const topIds=new Set(result.items.map(i=>i.id));result.selected=topIds.has(p.selected)?p.selected:null;result.selection=Array.isArray(p.selection)?[...new Set(p.selection.filter(id=>topIds.has(id)))]:result.selected?[result.selected]:[];return result;
 }
