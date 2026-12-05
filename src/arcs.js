@@ -53,10 +53,10 @@ export function fitArcs(moves){
  const out=[];
  for(let i=0;i<moves.length;){
   const first=moves[i];let end=i+1,sign=0,points=[first.from,first.to];
-  if(!first.rapid&&!first.arc&&Math.abs(first.to.z-first.from.z)<EPS&&distance(first.from,first.to)>EPS){
+  if(!first.laser&&!first.rapid&&!first.arc&&Math.abs(first.to.z-first.from.z)<EPS&&distance(first.from,first.to)>EPS){
    for(;end<Math.min(moves.length,i+2048);end++){
     const m=moves[end],a=points.at(-2),b=points.at(-1),c=m.to;
-    if(m.rapid||m.arc||m.op!==first.op||m.feed!==first.feed||distance(b,m.from)>EPS||Math.abs(m.from.z-first.from.z)>EPS||Math.abs(c.z-first.from.z)>EPS||distance(b,c)<EPS)break;
+    if(m.laser||m.rapid||m.arc||m.op!==first.op||m.feed!==first.feed||distance(b,m.from)>EPS||Math.abs(m.from.z-first.from.z)>EPS||Math.abs(c.z-first.from.z)>EPS||distance(b,c)<EPS)break;
     const ux=b.x-a.x,uy=b.y-a.y,vx=c.x-b.x,vy=c.y-b.y,turn=Math.atan2(ux*vy-uy*vx,ux*vx+uy*vy);
     if(Math.abs(turn)<1e-6||Math.abs(turn)>Math.PI/9||(sign&&Math.sign(turn)!==sign))break;
     sign=Math.sign(turn);points.push(c);

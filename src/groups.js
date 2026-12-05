@@ -1,14 +1,16 @@
 import {normalize,worldPaths} from './importers.js';
+function assetAt(item,asset=item.raster){return asset?{...asset,frame:worldPaths({...item,geometry:{paths:[{closed:false,points:asset.frame}]}})[0].points}:undefined;}
+function assetLocal(asset,f){return asset?{...asset,frame:local([{closed:false,points:asset.frame}],f)[0].points}:undefined;}
 const copy=x=>JSON.parse(JSON.stringify(x));
 function frame(paths){const geometry=normalize(paths);let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;for(const s of paths)for(const p of s.points){minX=Math.min(minX,p.x);minY=Math.min(minY,p.y);maxX=Math.max(maxX,p.x);maxY=Math.max(maxY,p.y);}return {geometry,x:(minX+maxX)/2,y:(minY+maxY)/2,width:geometry.width,height:geometry.height,rotation:0};}
 function local(paths,f){return paths.map(s=>({...s,points:s.points.map(p=>({x:(p.x-f.x)/f.width+0.5,y:(p.y-f.y)/f.height+0.5}))}));}
 export function selectionFrame(items){if(items.length===1)return items[0];return {...frame(items.flatMap(worldPaths)),id:'selection',lockAspect:true};}
 export function groupItems(items,id,name){
- const leaves=items.flatMap(item=>item.members?.map(m=>({...copy(m),paths:worldPaths({...item,geometry:{paths:m.paths}})}))||[{id:item.id,name:item.name,nameKey:item.nameKey,suggestion:item.suggestion,config:copy(item.config),enabled:item.enabled!==false,paths:worldPaths(item)}]);
+ const leaves=items.flatMap(item=>item.members?.map(m=>({...copy(m),raster:assetAt(item,m.raster),paths:worldPaths({...item,geometry:{paths:m.paths}})}))||[{raster:assetAt(item),id:item.id,name:item.name,nameKey:item.nameKey,suggestion:item.suggestion,config:copy(item.config),enabled:item.enabled!==false,paths:worldPaths(item)}]);
  if(leaves.reduce((n,m)=>n+m.paths.reduce((sum,p)=>sum+p.points.length,0),0)>100000)throw Error('groupTooComplex');
- const f=frame(leaves.flatMap(m=>m.paths));return {...f,id,name,enabled:true,lockAspect:true,config:copy(items[0].config),members:leaves.map(m=>({...m,paths:local(m.paths,f)}))};
+ const f=frame(leaves.flatMap(m=>m.paths));return {...f,id,name,enabled:true,lockAspect:true,config:copy(items[0].config),members:leaves.map(m=>({...m,raster:assetLocal(m.raster,f),paths:local(m.paths,f)}))};
 }
-export function ungroupItem(item){return (item.members||[]).map(m=>({...frame(worldPaths({...item,geometry:{paths:m.paths}})),id:m.id,name:m.name,nameKey:m.nameKey,suggestion:m.suggestion,enabled:m.enabled!==false,lockAspect:item.lockAspect!==false,config:copy(m.config)}));}
+export function ungroupItem(item){return (item.members||[]).map(m=>({...frame(worldPaths({...item,geometry:{paths:m.paths}})),raster:assetLocal(assetAt(item,m.raster),frame(worldPaths({...item,geometry:{paths:m.paths}}))),id:m.id,name:m.name,nameKey:m.nameKey,suggestion:m.suggestion,enabled:m.enabled!==false,lockAspect:item.lockAspect!==false,config:copy(m.config)}));}
 export function memberDisplay(group,member){
  let config=member.customConfig?member.config:group.config;
  if(!member.customConfig&&['outer','inner'].includes(config.mode)){const path=member.paths.find(p=>p.closed),depth=path?group.members.flatMap(m=>m.paths).filter(other=>other!==path&&other.closed&&path.points.every(p=>contains(p,other.points))).length:0;if(depth%2)config={...config,mode:config.mode==='outer'?'inner':'outer'};}
@@ -17,21 +19,22 @@ export function memberDisplay(group,member){
 export function removeMember(group,id){
  group.members=group.members.filter(m=>m.id!==id);if(!group.members.length)return false;
  const paths=group.members.flatMap(m=>m.paths),f=frame(paths),dx=(f.x-0.5)*group.width,dy=(f.y-0.5)*group.height,r=group.rotation*Math.PI/180;
- for(const m of group.members)m.paths=local(m.paths,f);group.x+=dx*Math.cos(r)-dy*Math.sin(r);group.y+=dx*Math.sin(r)+dy*Math.cos(r);group.width*=f.width;group.height*=f.height;group.geometry=normalize(paths);return true;
+ for(const m of group.members){m.paths=local(m.paths,f);m.raster=assetLocal(m.raster,f);}group.x+=dx*Math.cos(r)-dy*Math.sin(r);group.y+=dx*Math.sin(r)+dy*Math.cos(r);group.width*=f.width;group.height*=f.height;group.geometry=normalize(paths);return true;
 }
 // Group area machining retains nested boundaries as masks, even when a hole
 // also has its own independent profile operation. Independent outer components
 // are removed from the inherited area, preventing double clearing.
 export function machiningItems(items,nameOf=i=>i.name){
  const out=[];
- for(const item of items){if(!item.members){out.push({id:item.id,name:nameOf(item),enabled:item.enabled,paths:worldPaths(item),config:copy(item.config)});continue;}if(item.enabled===false)continue;
-  const records=item.members.flatMap(m=>m.paths.map(path=>({member:m,path}))),closed=records.filter(r=>r.path.closed),encloses=(a,b)=>a!==b&&b.path.points.every(p=>contains(p,a.path.points));
+ for(const item of items){if(!item.members){out.push({raster:assetAt(item),id:item.id,name:nameOf(item),enabled:item.enabled,paths:worldPaths(item),config:copy(item.config)});continue;}if(item.enabled===false)continue;
+  const imageMembers=item.members.filter(m=>m.raster&&m.enabled!==false&&(m.customConfig?m.config:item.config).mode==='laser');for(const m of imageMembers)out.push({id:m.id,name:nameOf(item)+' / '+nameOf(m),paths:worldPaths({...item,geometry:{paths:m.paths}}),raster:assetAt(item,m.raster),config:copy(m.customConfig?m.config:item.config)});
+  const records=item.members.filter(m=>!imageMembers.includes(m)).flatMap(m=>m.paths.map(path=>({member:m,path}))),closed=records.filter(r=>r.path.closed),encloses=(a,b)=>a!==b&&b.path.points.every(p=>contains(p,a.path.points));
   for(const r of closed)r.depth=closed.filter(other=>encloses(other,r)).length;
   const blocked=closed.filter(r=>r.depth%2===0&&(r.member.customConfig||r.member.enabled===false));
   const inherited=records.filter(r=>!r.member.customConfig&&r.member.enabled!==false&&!blocked.some(b=>b===r||encloses(b,r))).map(r=>r.path);
   if(['pocket','vcarve'].includes(item.config.mode))for(const r of closed)if(r.depth%2===1&&(r.member.customConfig||r.member.enabled===false)&&!blocked.some(b=>encloses(b,r)))inherited.push(r.path);
   if(inherited.length)out.push({id:item.id,name:nameOf(item),paths:worldPaths({...item,geometry:{paths:inherited}}),config:copy(item.config)});
-  for(const m of item.members){if(!m.customConfig||m.enabled===false)continue;const paths=m.paths.slice();if(['pocket','vcarve'].includes(m.config.mode))for(const r of closed)if(r.member!==m&&m.paths.some(p=>p.closed&&r.path.points.every(point=>contains(point,p.points))))paths.push(r.path);
+  for(const m of item.members){if(!m.customConfig||m.enabled===false||imageMembers.includes(m))continue;const paths=m.paths.slice();if(['pocket','vcarve'].includes(m.config.mode))for(const r of closed)if(r.member!==m&&m.paths.some(p=>p.closed&&r.path.points.every(point=>contains(point,p.points))))paths.push(r.path);
    out.push({id:m.id,name:nameOf(item)+' / '+nameOf(m),paths:worldPaths({...item,geometry:{paths}}),config:copy(m.config)});
   }
  }return out;

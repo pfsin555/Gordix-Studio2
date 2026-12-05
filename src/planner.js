@@ -1,3 +1,4 @@
+import {laserStrokes} from './laser.js';
 import {pocketRouter} from './pocket-routing.js';
 import { vc2MedialAxisStrokes, vc2DistPtSeg } from './vcarve.js';
 import { machineConfig, MACHINE, stockValid, rapidFeed } from './config.js';
@@ -115,6 +116,7 @@ export function vcarve(loops,cfg){
 }
 export function validateStock(stock){if(!stockValid(stock))throw Error('invalidStock');}
 function validateConfig(c,stock){
+ if(c.mode==='laser'){if(!Number.isInteger(c.laserPower)||c.laserPower<10||c.laserPower>255||!Number.isFinite(c.laserFeed)||c.laserFeed<100||c.laserFeed>3000||!Number.isFinite(c.tolerance)||c.tolerance<0.1||c.tolerance>20)throw Error('invalidLaser');return;}
  const limits={diameter:[0.1,100],depth:[0.01,stock.thickness],stepdown:[0.01,100],stepover:[5,90],feed:[1,30000],angle:[10,170],tolerance:[0.1,20]};
  for(const [key,[min,max]] of Object.entries(limits))if(!Number.isFinite(c[key])||c[key]<min||c[key]>max)throw Error(`加工參數 ${key} 必須介於 ${min} 與 ${max}。`);
  if(!['outer','inner','pocket','vcarve','engrave'].includes(c.mode))throw Error('未知加工方式。');
@@ -129,7 +131,7 @@ export function planProject(project){
    for(const p of shape.points){if(!Number.isFinite(p.x)||!Number.isFinite(p.y)||Math.abs(p.x)>10000||Math.abs(p.y)>10000)throw Error('圖形座標無效。');}
    (shape.closed?closed:open).push(shape.points);
   }
-  let loops=region(closed);const previewRegion=c.mode==='engrave'?[]:loops;const drills=[];
+  let loops=region(closed);const previewRegion=['engrave','laser'].includes(c.mode)?[]:loops;const drills=[];
   if(['inner','pocket','vcarve'].includes(c.mode)){
    const candidates=loops.filter(loop=>area(loop)>0).map(loop=>({loop,circle:circularContour(loop)}));
    for(const {loop,circle}of candidates)if(circle&&Math.abs(circle.r*2-c.diameter)<=0.2001&&!loops.some(other=>other!==loop&&inside(other[0],[loop]))){
@@ -138,7 +140,8 @@ export function planProject(project){
    }
   }
   let strokes=[];
-  if(c.mode==='pocket')strokes=pocket(loops,c);
+  if(c.mode==='laser')strokes=laserStrokes(item,c);
+  else if(c.mode==='pocket')strokes=pocket(loops,c);
   else if(c.mode==='vcarve')strokes=vcarve(loops,c);
   else if(c.mode==='engrave')strokes=nearest([...loops.map(points=>({points,closed:true})),...open.map(points=>({points,closed:false}))],{x:0,y:0},false,c.useArcs);
   else{
@@ -160,7 +163,7 @@ export function planProject(project){
     return {...s,points:built.pts.map((p,i)=>({...p,z:built.flags[i]?top:-c.depth}))};
    });
   }
-  if(open.length&&c.mode!=='engrave')warnings.push(`${item.name}：開放路徑未用於區域加工，請改用沿線雕刻。`);
+  if(open.length&&!['engrave','laser'].includes(c.mode))warnings.push(`${item.name}：開放路徑未用於區域加工，請改用沿線雕刻。`);
   if(!strokes.length)throw Error(`${item.name} 沒有可加工的路徑。請檢查封閉輪廓與刀徑。`);
   if(c.mode==='vcarve'&&c.depth*Math.tan(c.angle*Math.PI/360)>c.diameter/2)warnings.push(`${item.name}：V 刀深度已限制在刀徑與角度可達範圍。`);
   for(const s of strokes)for(const p of s.points){totalPoints++;if(totalPoints>500000)throw Error('路徑超過 50 萬點，請降低匯入精度或增加步距。');
@@ -170,12 +173,24 @@ export function planProject(project){
  }
  if(!operations.length)throw Error('請先加入要加工的物件。');
  // V-carve first, line engraving next, then pockets, internal holes and release cuts.
- const rank={vcarve:0,engrave:1,pocket:2,inner:3,outer:4};operations.sort((a,b)=>rank[a.config.mode]-rank[b.config.mode]);
+ const rank={laser:-1,vcarve:0,engrave:1,pocket:2,inner:3,outer:4};operations.sort((a,b)=>rank[a.config.mode]-rank[b.config.mode]);
  const moves=[];let at={x:0,y:0,z:MACHINE.safeZ},cutLength=0,rapidLength=0,seconds=0;
  function move(p,rapid,feed,op,footer=false){const d=Math.hypot(p.x-at.x,p.y-at.y,p.z-at.z);if(d<EPS)return;
-  const actualFeed=rapid?rapidFeed(at,p):feed;moves.push({from:at,to:p,rapid,feed:actualFeed,op,...(footer?{footer:true}:{})});if(rapid)rapidLength+=d;else cutLength+=d;seconds+=d/actualFeed*60;at=p;}
+  const laser=operations[op].config.mode==='laser',actualFeed=rapid?rapidFeed(at,p):feed;moves.push({from:at,to:p,rapid,feed:actualFeed,op,...(laser?{laser:true,power:rapid?0:p.power||0}:{}),...(footer?{footer:true}:{})});if(rapid)rapidLength+=d;else cutLength+=d;seconds+=d/actualFeed*60;at=p;}
  for(let oi=0;oi<operations.length;oi++){
   const op=operations[oi],c=op.config;let maxDepth=0;for(const s of op.strokes)for(const p of s.points)maxDepth=Math.max(maxDepth,Math.abs(p.z??-c.depth));maxDepth ||= c.depth;
+  if(c.mode==='laser'){
+   for(const stroke of op.strokes){
+    const pts=stroke.closed?[...stroke.points,stroke.points[0]]:stroke.points,first=pts[0];
+    // Raster rows connect at Z0 with emission off. Vector contours retract.
+    if(!stroke.band||Math.abs(at.z)>EPS)move({...at,z:c.safeZ},true,0,oi);
+    move({x:first.x,y:first.y,z:at.z},true,0,oi);
+    move({x:first.x,y:first.y,z:0,power:0},false,MACHINE.plunge,oi);
+    for(const p of pts.slice(1))move({...p,z:0},false,c.laserFeed,oi);
+   }
+   const end=project.splitOperations===true||oi===operations.length-1||toolKey(c)!==toolKey(operations[oi+1].config);
+   move({...at,z:c.safeZ},true,0,oi,end);if(end)move({x:0,y:0,z:c.safeZ},true,0,oi,true);continue;
+  }
   const passes=Math.ceil(maxDepth/c.stepdown);if(passes>2000)throw Error('分層次數過多，請增加每層深度。');
   function* jobs(){if(c.mode==='pocket'){for(const s of op.strokes)for(let layer=1;layer<=passes;layer++)yield {s,layer};}else{for(let layer=1;layer<=passes;layer++)for(const s of op.strokes)yield {s,layer};}}
   let previousStroke=null,previousLayer=0;
@@ -203,17 +218,18 @@ export function planProject(project){
  for(const m of optimized){const length=moveLength(m);if(m.rapid)rapidLength+=length;else cutLength+=length;seconds+=length/m.feed*60;}
  return {stock:project.stock,splitOperations:project.splitOperations===true,useArcs:project.useArcs===true,operations,moves:optimized,warnings,stats:{cutLength,rapidLength,seconds,points:totalPoints}};
 }
-export const toolKey=c=>[c.toolId||'',c.mode==='vcarve'?'v':c.toolType||'flat',c.diameter,c.mode==='vcarve'?c.angle:0].join('|');
+export const toolKey=c=>c.mode==='laser'?'laser-pen':[c.toolId||'',c.mode==='vcarve'?'v':c.toolType||'flat',c.diameter,c.mode==='vcarve'?c.angle:0].join('|');
 export function gcode(plan){
  if(new Set(plan.operations.map(op=>toolKey(op.config))).size>1)throw Error('splitToolPrograms');
- const f=n=>Number(n.toFixed(2)).toString(),lines=['G21','G90'];let op=-1,position={x:null,y:null,z:null},feed=null;
- for(const m of plan.moves){if(m.footer)continue;if(m.op!==op){op=m.op;const c=plan.operations[op].config;lines.push(`(Operation ${op+1}: ${c.mode}; tool diameter ${f(c.diameter)} mm)`,`G0 Z${f(c.safeZ)} F${f(MACHINE.rapidZ)}`);
+ const f=n=>Number(n.toFixed(2)).toString(),lines=['G21','G90'];let power=0;const laser=plan.operations.some(op=>op.config.mode==='laser');if(laser)lines.push('M05');let op=-1,position={x:null,y:null,z:null},feed=null;
+ for(const m of plan.moves){if(m.footer)continue;if(m.op!==op){op=m.op;const c=plan.operations[op].config;if(power){lines.push('M05');power=0;}lines.push(`(Operation ${op+1}: ${c.mode}; tool diameter ${f(c.diameter)} mm)`,`G0 Z${f(c.safeZ)} F${f(MACHINE.rapidZ)}`);
    position={x:null,y:null,z:f(c.safeZ)};feed=f(MACHINE.rapidZ);}
   if(!m.rapid&&(position.x===null||position.y===null)){lines.push(`G0 X${f(m.from.x)} Y${f(m.from.y)} F${MACHINE.rapid}`);position.x=f(m.from.x);position.y=f(m.from.y);feed=f(MACHINE.rapid);}
+  if(laser){const next=!m.rapid&&m.laser&&Math.abs(m.to.z-m.from.z)<1e-7&&Math.abs(m.to.z)<1e-7?m.power||0:0;if(next!==power){lines.push(next?'M03 S'+Math.round(next):'M05');power=next;}}
   const words=[];for(const axis of ['x','y','z']){const value=f(m.to[axis]);if(position[axis]!==value){words.push(axis.toUpperCase()+value);position[axis]=value;}}
   if(m.arc){words.push('I'+f(m.arc.center.x-Number(f(m.from.x))),'J'+f(m.arc.center.y-Number(f(m.from.y))));}
   if(!words.length)continue;
   const nextFeed=f(m.rapid?(words.some(word=>/^[XY]/.test(word))?MACHINE.rapid:MACHINE.rapidZ):m.feed);if(feed!==nextFeed){feed=nextFeed;words.push('F'+feed);}
   lines.push(`${m.rapid?'G0':m.arc?(m.arc.clockwise?'G2':'G3'):'G1'} ${words.join(' ')}`);
- }lines.push('G0 Z2 F250','G0 X0 Y0 F3000');return lines.join('\n')+'\n';
+ }if(laser)lines.push('M05');lines.push('G0 Z2 F250','G0 X0 Y0 F3000');return lines.join('\n')+'\n';
 }

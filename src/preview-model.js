@@ -16,7 +16,7 @@ function displayPolyline(points,tolerance){
 }
 export function fastPreview(plan){
  const cuts=[],masks=[],passLines=[];
- for(const op of plan.operations){const c=op.config,kind=c.toolType==='ball'?'ball':c.mode==='vcarve'?'v':'flat',r=c.diameter/2,tan=Math.tan(c.angle*Math.PI/360),maskId=masks.length;
+ for(const op of plan.operations){if(op.config.mode==='laser')continue;const c=op.config,kind=c.toolType==='ball'?'ball':c.mode==='vcarve'?'v':'flat',r=c.diameter/2,tan=Math.tan(c.angle*Math.PI/360),maskId=masks.length;
   masks.push(op.previewRegion?.length?{loops:op.previewRegion,outside:c.mode==='outer'}:null);
   for(const stroke of op.strokes){
    let points=stroke.points.map(p=>({x:p.x,y:p.y,z:Math.max(-plan.stock.thickness,p.z??-c.depth)}));

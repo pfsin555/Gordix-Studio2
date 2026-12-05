@@ -1,4 +1,5 @@
 import {envelopeIndex,heightAt} from './material.js';
+import {laserMarks} from './laser-preview.js';
 import {pathSegments,PATH_COLORS,designSegments,DESIGN_COLOR} from './path-display.js';
 export class Preview{
  constructor(container){const T=window.THREE;if(!T)throw Error('3D 函式庫未載入。');this.T=T;this.container=container;
@@ -40,6 +41,7 @@ export class Preview{
    const material=new T.MeshStandardMaterial({color,roughness:0.85,side:T.DoubleSide});if(positions===brown&&sim.passLines?.length){material.polygonOffset=true;material.polygonOffsetFactor=1;material.polygonOffsetUnits=1;}this.model.add(new T.Mesh(geometry,material));
   };mesh(beige,0xd8c3a1);mesh(brown,0x67452c,sim.curved);mesh(walls,0x67452c);
   if(sim.passLines?.length){const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.Float32BufferAttribute(sim.passLines,3));const lines=new T.LineSegments(geometry,new T.LineBasicMaterial({color:0xb58b67,transparent:true,opacity:0.32,depthTest:true,depthWrite:false}));lines.renderOrder=2;this.model.add(lines);}
+  const marks=laserMarks(plan);if(marks.positions.length){const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.Float32BufferAttribute(marks.positions,3));geometry.setAttribute('color',new T.Float32BufferAttribute(marks.colors,3));this.model.add(new T.Mesh(geometry,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide})));}
   this.paths=new T.Group();const segments=pathSegments(plan.moves);for(const kind of ['cutting','rapid']){if(!segments[kind].length)continue;const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.Float32BufferAttribute(segments[kind],3));const lines=new T.LineSegments(geometry,new T.LineBasicMaterial({color:PATH_COLORS[kind],depthTest:false,transparent:true,opacity:0.9}));lines.renderOrder=kind==='rapid'?11:10;this.paths.add(lines);}this.group.add(this.paths);
   this.stock=plan.stock;this.designPaths=designPaths;this.setVisibility(document.querySelector('#showModel')?.checked!==false,!!document.querySelector('#showPaths')?.checked,!!document.querySelector('#showDesign')?.checked);if(!preserveCamera)this.home();
  }

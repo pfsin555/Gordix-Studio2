@@ -15,11 +15,11 @@ export function containmentGate(loops,outside=false){
 export function simplifyMoves(moves,operations,permitted){
  const result=[];
  for(let i=0;i<moves.length;){
-  const first=moves[i];if(first.rapid||first.arc||Math.abs(first.from.z-first.to.z)>1e-7){result.push(first);i++;continue;}
+  const first=moves[i];if(first.laser||first.rapid||first.arc||Math.abs(first.from.z-first.to.z)>1e-7){result.push(first);i++;continue;}
   let end=i+1;const points=[first.from,first.to];
   while(end<moves.length&&end-i<2048){
    const m=moves[end],a=points.at(-2),b=points.at(-1),c=m.to;
-   if(m.rapid||m.arc||m.op!==first.op||m.feed!==first.feed||Math.abs(c.z-first.to.z)>1e-7||Math.abs(m.from.z-first.to.z)>1e-7)break;
+   if(m.laser||m.rapid||m.arc||m.op!==first.op||m.feed!==first.feed||Math.abs(c.z-first.to.z)>1e-7||Math.abs(m.from.z-first.to.z)>1e-7)break;
    const turn=Math.atan2((b.x-a.x)*(c.y-b.y)-(b.y-a.y)*(c.x-b.x),(b.x-a.x)*(c.x-b.x)+(b.y-a.y)*(c.y-b.y));
    if(Math.abs(turn)>Math.PI/6)break;points.push(c);end++;
   }
