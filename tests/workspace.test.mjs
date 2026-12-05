@@ -55,6 +55,6 @@ test('project import rejects malformed geometry and duplicate tools',()=>{
 });
 test('all three languages cover interface strings, placeholders and machining failures',()=>{
  for(const language of ['zh','en','ja']){setLanguage(language);for(const [key,values]of Object.entries(messages)){assert.equal(values.length,3);assert(t(key).length>0);}assert(!t('vStepHint',{step:'1.25'}).includes('{step}'));}
- setLanguage('en');assert.equal(t('toolLibrary'),'Tool library');assert.match(localizeError('Part 的刀具掃掠範圍超出板材，請調整位置或板材尺寸。'),/Part:.*outside the stock/);assert.match(localizeError('加工參數 depth 必須介於 0.01 與 10。'),/Maximum depth mm/);
- setLanguage('ja');assert.equal(t('newProject'),'新規プロジェクト');setLanguage('zh');
+ setLanguage('en');assert.equal(t('toolLibrary'),'Tools');assert.equal(t('toolLibraryTitle'),'Tool library');assert.match(localizeError('Part 的刀具掃掠範圍超出板材，請調整位置或板材尺寸。'),/Part:.*outside the stock/);assert.match(localizeError('加工參數 depth 必須介於 0.01 與 10。'),/Maximum depth mm/);
+ setLanguage('ja');assert.equal(t('newProject'),'新規');assert.equal(t('newProjectTitle'),'新規プロジェクト');setLanguage('zh');
 });
