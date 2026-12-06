@@ -397,12 +397,10 @@
             const pxDown  = -yDisp * scale;
 
             ctx.save();
-            ctx.fillStyle = '#b9dfbc';
             ctx.strokeStyle = '#75ac80';
             ctx.lineWidth = 2;
             ctx.beginPath();
             ctx.rect(centerX + pxLeft, centerY - pxUp, pxRight - pxLeft, pxUp - pxDown);
-            ctx.fill();
             ctx.stroke();
 
             // 在加工範圍方框內上方標註長與寬尺寸 (例如: 2280x1038)

@@ -112,12 +112,12 @@ export async function imageFile(file,threshold=160){
  const raster=await rasterFile(file);return tracePixels(raster.data,raster.width,raster.height,threshold);
 }
 
-export async function textPaths(text,font='sans-serif'){
+export async function textPaths(text,font='sans-serif',{weight='bold'}={}){
  if(!text.trim())throw Error('請先輸入文字。');if(text.length>120)throw Error('每個文字物件最多 120 字。');
- const c=document.createElement('canvas'),ctx=c.getContext('2d',{willReadFrequently:true}),size=240;await document.fonts.load(`${size}px ${font}`,text);
- ctx.font=`bold ${size}px ${font}`;const lines=text.split('\n'),width=Math.max(...lines.map(l=>ctx.measureText(l).width));
+ const c=document.createElement('canvas'),ctx=c.getContext('2d',{willReadFrequently:true}),size=240;await document.fonts.load(`${weight} ${size}px ${font}`,text);
+ ctx.font=`${weight} ${size}px ${font}`;const lines=text.split('\n'),width=Math.max(...lines.map(l=>ctx.measureText(l).width));
  if(width>24000||lines.length>20)throw Error('文字過長，請分成多個物件。');const rawW=Math.ceil(width)+60,rawH=lines.length*300+60,scale=Math.min(1,12000/rawW,Math.sqrt(8000000/(rawW*rawH)));c.width=Math.ceil(rawW*scale);c.height=Math.ceil(rawH*scale);ctx.scale(scale,scale);
- ctx.font=`bold ${size}px ${font}`;ctx.fillStyle='#000';ctx.textBaseline='top';lines.forEach((l,i)=>ctx.fillText(l,30,30+i*300));
+ ctx.font=`${weight} ${size}px ${font}`;ctx.fillStyle='#000';ctx.textBaseline='top';lines.forEach((l,i)=>ctx.fillText(l,30,30+i*300));
  return tracePixels(ctx.getImageData(0,0,c.width,c.height).data,c.width,c.height,180,0.6);
 }
 export function worldPaths(item){const r=item.rotation*Math.PI/180,cs=Math.cos(r),sn=Math.sin(r);return item.geometry.paths.map(s=>({...s,points:s.points.map(p=>{

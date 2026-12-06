@@ -33,3 +33,5 @@
 #tableConfigPage{position:fixed;inset:0;z-index:100;background:var(--bg)}#tableConfigPage iframe{display:block;width:100%;height:100%;border:0}body.table-config-open{overflow:hidden}
 
 #guidePage{position:fixed;inset:0;z-index:101;background:var(--bg)}#guideFrame{display:block;width:100%;height:100%;border:0}
+
+.font-actions{flex-wrap:wrap;margin-top:7px}.font-actions #fontAdd,.font-actions #addText{flex:1;white-space:nowrap}

@@ -1,0 +1,17 @@
+export const FONT_LIMIT=30*1024*1024;
+export function fontRecord(file,data,id){
+ if(!/\.(ttf|otf|woff2?)$/i.test(file.name)||Object.prototype.toString.call(data)!=='[object ArrayBuffer]'||data.byteLength<12||data.byteLength>FONT_LIMIT)throw Error('invalidFont');
+ const bytes=new Uint8Array(data,0,4),magic=String.fromCharCode(...bytes);if(!['OTTO','true','wOFF','wOF2'].includes(magic)&&!(bytes[0]===0&&bytes[1]===1&&bytes[2]===0&&bytes[3]===0))throw Error('invalidFont');
+ return {id,name:file.name.replace(/\.(ttf|otf|woff2?)$/i,'').slice(0,100),family:'gxfont_'+id.replace(/[^a-z0-9]/gi,''),data};
+}
+async function fingerprint(data){if(globalThis.crypto?.subtle){const hash=await crypto.subtle.digest('SHA-256',data);return Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('');}let hash=2166136261;for(const byte of new Uint8Array(data))hash=Math.imul(hash^byte,16777619);return data.byteLength.toString(16)+(hash>>>0).toString(16);}
+export class FontLibrary{
+ constructor({persistent=true,name='gordix-font-library'}={}){this.persistent=persistent;this.name=name;this.records=new Map();this.faces=new Map();this.db=null;this.ready=this.restore();}
+ async restore(){if(!this.persistent)return;try{this.db=await new Promise((resolve,reject)=>{const request=indexedDB.open(this.name,1);request.onupgradeneeded=()=>request.result.createObjectStore('fonts',{keyPath:'id'});request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);request.onblocked=()=>reject(Error('fontStorageError'));});const records=await new Promise((resolve,reject)=>{const request=this.db.transaction('fonts').objectStore('fonts').getAll();request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});for(const record of records)try{await this.register(fontRecord({name:record.name+'.ttf'},record.data,record.id));}catch{}}catch{this.persistent=false;this.db?.close();this.db=null;}}
+ async register(record){const face=await new FontFace(record.family,record.data).load();document.fonts.add(face);this.records.set(record.id,record);this.faces.set(record.id,face);return record;}
+ async write(action,value){if(!this.db)return;await new Promise((resolve,reject)=>{const transaction=this.db.transaction('fonts','readwrite');transaction.objectStore('fonts')[action](value);transaction.oncomplete=resolve;transaction.onerror=()=>reject(transaction.error);transaction.onabort=()=>reject(transaction.error);});}
+ async add(file){await this.ready;if(file.size>FONT_LIMIT)throw Error('fontTooLarge');const data=await file.arrayBuffer(),id=await fingerprint(data);if(this.records.has(id))return this.records.get(id);if(this.records.size>=50)throw Error('fontLimit');const record=fontRecord(file,data,id);try{await this.register(record);}catch(error){throw Error(error.message==='invalidFont'?'invalidFont':'fontLoadError');}try{await this.write('put',record);}catch{this.persistent=false;this.db?.close();this.db=null;}return record;}
+ async remove(id){await this.ready;await this.write('delete',id);const face=this.faces.get(id);if(face)document.fonts.delete(face);this.faces.delete(id);this.records.delete(id);}
+ list(){return [...this.records.values()].map(({id,name,family})=>({id,name,value:'"'+family+'"'}));}
+ close(){for(const face of this.faces.values())document.fonts.delete(face);this.faces.clear();this.records.clear();this.db?.close();this.db=null;}
+}
