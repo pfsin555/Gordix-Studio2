@@ -151,3 +151,5 @@ Object.assign(messages,{previewProgress:['預覽處理進度','Preview progress'
 for(const row of Object.values(messages)){row[0]=row[0].replace(/設計(?!稿)/g,'設計稿');row[1]=row[1].replace(/\bdesigns?\b/gi,m=>m[0]===m[0].toUpperCase()?'Artwork':'artwork');row[2]=row[2].replace(/デザイン|設計/g,'原稿');}
 
 Object.assign(messages,{stock:['板材與工作桌','Stock & worktable','材料と作業台'],tableSettings:['工作桌設定','Worktable setup','作業台設定'],worktable:['工作桌','Worktable','作業台'],worktableSize:['桌面 {w} × {h} · 加工範圍 {a} × {b} mm','Table {w} × {h} · Work area {a} × {b} mm','天板 {w} × {h}・加工範囲 {a} × {b} mm'],invalidWorktable:['工作桌資料無效。','Invalid worktable data.','作業台データが無効です。']});
+
+Object.assign(messages,{cornerRadius:['圓角 R mm','Corner R mm','角丸 R mm'],cornerRadiusHint:['方形與多邊形的圓角半徑，0 為直角。','Corner radius for rectangles and polygons; 0 keeps sharp corners.','四角形・多角形の角丸半径。0は角丸なし。'],invalidCornerRadius:['圓角半徑需為有效的非負數。','Enter a valid nonnegative corner radius.','角丸半径は0以上の数値で入力してください。'],cornerRadiusTooLarge:['圓角半徑過大，請減小尺寸。','The corner radius is too large for this shape.','図形に対して角丸半径が大きすぎます。']});

@@ -27,7 +27,7 @@ export function transformAt(drag,p,preserveAspect=false){
  const center=rotate({x:sx*width/2,y:sy*height/2},radians(s.rotation));
  return {...s,x:drag.anchor.x+center.x,y:drag.anchor.y+center.y,width,height};
 }
-export function shapeGeometry(type,sides=6){
+export function shapeGeometry(type,sides=6,{radius=0,width=80,height=width}={}){
  let points;
  if(type==='rect')points=[{x:0,y:0},{x:1,y:0},{x:1,y:1},{x:0,y:1}];
  else if(type==='circle')points=Array.from({length:128},(_,i)=>({x:0.5+0.5*Math.cos(i*Math.PI/64),y:0.5+0.5*Math.sin(i*Math.PI/64)}));
@@ -35,5 +35,22 @@ export function shapeGeometry(type,sides=6){
   if(!Number.isInteger(sides)||sides<3||sides>32)throw Error('invalidSides');
   points=Array.from({length:sides},(_,i)=>({x:0.5+0.5*Math.cos(Math.PI/2+i*Math.PI*2/sides),y:0.5+0.5*Math.sin(Math.PI/2+i*Math.PI*2/sides)}));
  }else throw Error('invalidShape');
+ if(type!=='circle'&&radius!==0)points=roundedCorners(points,radius,width,height);
  return {width:1,height:1,paths:[{points,closed:true}]};
+}
+// Fillets are circular in millimetres before normalizing to the editable frame.
+function roundedCorners(points,radius,width,height){
+ if(!Number.isFinite(radius)||radius<0||![width,height].every(v=>Number.isFinite(v)&&v>0))throw Error('invalidCornerRadius');
+ const physical=points.map(p=>({x:p.x*width,y:p.y*height})),corners=physical.map((v,i)=>{
+  const p=physical[(i+physical.length-1)%physical.length],q=physical[(i+1)%physical.length],a=Math.hypot(p.x-v.x,p.y-v.y),b=Math.hypot(q.x-v.x,q.y-v.y),u={x:(p.x-v.x)/a,y:(p.y-v.y)/a},w={x:(q.x-v.x)/b,y:(q.y-v.y)/b},half=Math.acos(Math.max(-1,Math.min(1,u.x*w.x+u.y*w.y)))/2;
+  return {v,u,w,half,cot:1/Math.tan(half),edge:b};
+ });
+ const limit=Math.min(...corners.map((c,i)=>c.edge/(c.cot+corners[(i+1)%corners.length].cot)));
+ if(radius>limit+1e-8)throw Error('cornerRadiusTooLarge');
+ const out=[],step=Math.min(Math.PI/18,2*Math.acos(Math.max(-1,1-.02/radius)));
+ for(const c of corners){const tangent=radius*c.cot,n=Math.hypot(c.u.x+c.w.x,c.u.y+c.w.y),distance=radius/Math.sin(c.half),center={x:c.v.x+(c.u.x+c.w.x)/n*distance,y:c.v.y+(c.u.y+c.w.y)/n*distance},a={x:c.v.x+c.u.x*tangent,y:c.v.y+c.u.y*tangent},b={x:c.v.x+c.w.x*tangent,y:c.v.y+c.w.y*tangent},start=Math.atan2(a.y-center.y,a.x-center.x);let sweep=Math.atan2(b.y-center.y,b.x-center.x)-start;while(sweep<=0)sweep+=Math.PI*2;
+  const count=Math.max(1,Math.ceil(sweep/step));for(let i=0;i<=count;i++){const angle=start+sweep*i/count,p=i===0?a:i===count?b:{x:center.x+radius*Math.cos(angle),y:center.y+radius*Math.sin(angle)};if(!out.length||Math.hypot(p.x-out.at(-1).x,p.y-out.at(-1).y)>1e-8)out.push(p);}
+ }
+ if(Math.hypot(out[0].x-out.at(-1).x,out[0].y-out.at(-1).y)<1e-8)out.pop();
+ return out.map(p=>({x:p.x/width,y:p.y/height}));
 }
