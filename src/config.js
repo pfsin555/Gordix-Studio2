@@ -1,11 +1,11 @@
 export const MACHINE=Object.freeze({safeZ:2,plunge:250,rapid:3000,rapidZ:250});
 export const rapidFeed=(from,to)=>Math.hypot(to.x-from.x,to.y-from.y)>1e-6?MACHINE.rapid:MACHINE.rapidZ;
 export const STOCK_LIMITS=Object.freeze({width:2440,height:1220,thickness:25});
-export const DEFAULT_CONFIG=Object.freeze({mode:'outer',vPolarity:'concave',toolId:'flat-3',toolType:'flat',diameter:3,angle:90,depth:3,stepdown:3,stepover:35,feed:1200,laserPower:255,laserFeed:1500,tolerance:1,strategy:'offset',useTabs:false,tabWidth:5,tabHeight:3,...MACHINE});
+export const DEFAULT_CONFIG=Object.freeze({mode:'outer',vPolarity:'concave',toolId:'flat-3',toolType:'flat',diameter:3,angle:90,depth:3,stepdown:3,stepover:35,feed:1200,laserPower:255,laserFeed:1500,laserFormat:'grayscale',laserSpacing:2,laserAngle:0,laserRegions:{},tolerance:1,strategy:'offset',useTabs:false,tabWidth:5,tabHeight:3,...MACHINE});
 export function stockValid(stock){return stock&&Object.keys(STOCK_LIMITS).every(k=>Number.isFinite(stock[k])&&stock[k]>0&&stock[k]<=STOCK_LIMITS[k]);}
 export function machineConfig(config={}){
  const {spindle,...rest}=config;
- return {...DEFAULT_CONFIG,...rest,...(rest.mode==='laser'?{toolId:'laser-pen',toolType:'laser',diameter:0}:{}),strategy:'offset',...MACHINE};
+ return {...DEFAULT_CONFIG,...rest,laserRegions:{...(rest.laserRegions||{})},...(rest.mode==='laser'?{toolId:'laser-pen',toolType:'laser',diameter:0}:{}),strategy:'offset',...MACHINE};
 }
 export const BUILTIN_TOOLS=Object.freeze([
  {id:'flat-3',name:'3 mm 平銑刀',labelKey:'flat3',type:'flat',diameter:3,angle:90},

@@ -1,3 +1,4 @@
+import {validLaserSettings,validateLaserRegions} from './laser-fill.js';
 import {vRegion} from './v-region.js';
 import {laserStrokes} from './laser.js';
 import {pocketRouter} from './pocket-routing.js';
@@ -117,7 +118,7 @@ export function vcarve(loops,cfg){
 }
 export function validateStock(stock){if(!stockValid(stock))throw Error('invalidStock');}
 function validateConfig(c,stock){
- if(c.mode==='laser'){if(!Number.isInteger(c.laserPower)||c.laserPower<10||c.laserPower>255||!Number.isFinite(c.laserFeed)||c.laserFeed<100||c.laserFeed>3000||!Number.isFinite(c.tolerance)||c.tolerance<0.1||c.tolerance>20)throw Error('invalidLaser');return;}
+ if(c.mode==='laser'){try{validateLaserRegions(c.laserRegions);}catch{throw Error('invalidLaser');}if(!validLaserSettings(c)||!Number.isInteger(c.laserPower)||c.laserPower<10||c.laserPower>255||!Number.isFinite(c.laserFeed)||c.laserFeed<100||c.laserFeed>3000||!Number.isFinite(c.tolerance)||c.tolerance<0.1||c.tolerance>20)throw Error('invalidLaser');return;}
  const limits={diameter:[0.1,100],depth:[0.01,stock.thickness],stepdown:[0.01,100],stepover:[5,90],feed:[1,30000],angle:[10,170],tolerance:[0.1,20]};
  for(const [key,[min,max]] of Object.entries(limits))if(!Number.isFinite(c[key])||c[key]<min||c[key]>max)throw Error(`加工參數 ${key} 必須介於 ${min} 與 ${max}。`);
  if(c.mode==='vcarve'&&!['concave','convex'].includes(c.vPolarity))throw Error('invalidVPolarity');
@@ -188,7 +189,7 @@ export function planProject(project){
     if(!stroke.band||Math.abs(at.z)>EPS)move({...at,z:c.safeZ},true,0,oi);
     move({x:first.x,y:first.y,z:at.z},true,0,oi);
     move({x:first.x,y:first.y,z:0,power:0},false,MACHINE.plunge,oi);
-    for(const p of pts.slice(1))move({...p,z:0},false,c.laserFeed,oi);
+    for(const p of pts.slice(1))move({...p,z:0},false,stroke.feed??c.laserFeed,oi);
    }
    const end=project.splitOperations===true||oi===operations.length-1||toolKey(c)!==toolKey(operations[oi+1].config);
    move({...at,z:c.safeZ},true,0,oi,end);if(end)move({x:0,y:0,z:c.safeZ},true,0,oi,true);continue;

@@ -27,6 +27,10 @@ export function removeMember(group,id){
 export function machiningItems(items,nameOf=i=>i.name){
  const out=[];
  for(const item of items){if(!item.members){out.push({raster:assetAt(item),id:item.id,name:nameOf(item),enabled:item.enabled,paths:worldPaths(item),config:copy(item.config)});continue;}if(item.enabled===false)continue;
+  if(item.importProfile){const records=item.members.flatMap(m=>m.paths.map(path=>({member:m,path}))),closed=records.filter(r=>r.path.closed),encloses=(a,b)=>a!==b&&b.path.points.every(p=>contains(p,a.path.points));
+   for(const m of item.members){if(m.enabled===false||m.boundaryOnly)continue;const config=memberDisplay(item,m).config,paths=m.paths.slice();if(config.mode==='pocket')for(const r of closed)if(r.member!==m&&m.paths.some(p=>p.closed&&r.path.points.every(point=>contains(point,p.points)))&&!closed.some(other=>other.member!==m&&other!==r&&encloses(other,r)&&m.paths.some(p=>p.closed&&other.path.points.every(point=>contains(point,p.points)))))paths.push(r.path);out.push({id:m.id,name:nameOf(item)+' / '+nameOf(m),paths:worldPaths({...item,geometry:{paths}}),config:copy(config)});
+   }continue;
+  }
   const imageMembers=item.members.filter(m=>m.raster&&m.enabled!==false&&(m.customConfig?m.config:item.config).mode==='laser');for(const m of imageMembers)out.push({id:m.id,name:nameOf(item)+' / '+nameOf(m),paths:worldPaths({...item,geometry:{paths:m.paths}}),raster:assetAt(item,m.raster),config:copy(m.customConfig?m.config:item.config)});
   const records=item.members.filter(m=>!imageMembers.includes(m)).flatMap(m=>m.paths.map(path=>({member:m,path}))),closed=records.filter(r=>r.path.closed),encloses=(a,b)=>a!==b&&b.path.points.every(p=>contains(p,a.path.points));
   for(const r of closed)r.depth=closed.filter(other=>encloses(other,r)).length;
@@ -34,7 +38,7 @@ export function machiningItems(items,nameOf=i=>i.name){
   const inherited=records.filter(r=>!r.member.customConfig&&r.member.enabled!==false&&!blocked.some(b=>b===r||encloses(b,r))).map(r=>r.path);
   if(['pocket','vcarve'].includes(item.config.mode))for(const r of closed)if(r.depth%2===1&&(r.member.customConfig||r.member.enabled===false)&&!blocked.some(b=>encloses(b,r)))inherited.push(r.path);
   if(inherited.length)out.push({id:item.id,name:nameOf(item),paths:worldPaths({...item,geometry:{paths:inherited}}),config:copy(item.config)});
-  for(const m of item.members){if(!m.customConfig||m.enabled===false||imageMembers.includes(m))continue;const paths=m.paths.slice();if(['pocket','vcarve'].includes(m.config.mode))for(const r of closed)if(r.member!==m&&m.paths.some(p=>p.closed&&r.path.points.every(point=>contains(point,p.points))))paths.push(r.path);
+  for(const m of item.members){if(!m.customConfig||m.enabled===false||m.boundaryOnly||imageMembers.includes(m))continue;const paths=m.paths.slice();if(['pocket','vcarve'].includes(m.config.mode))for(const r of closed)if(r.member!==m&&m.paths.some(p=>p.closed&&r.path.points.every(point=>contains(point,p.points)))&&(!m.directHoles||!closed.some(other=>other.member!==m&&other!==r&&encloses(other,r)&&m.paths.some(p=>p.closed&&other.path.points.every(point=>contains(point,p.points))))))paths.push(r.path);
    out.push({id:m.id,name:nameOf(item)+' / '+nameOf(m),paths:worldPaths({...item,geometry:{paths}}),config:copy(m.config)});
   }
  }return out;

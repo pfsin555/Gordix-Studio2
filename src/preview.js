@@ -8,8 +8,16 @@ export class Preview{
   this.controls=new T.OrbitControls(this.camera,this.renderer.domElement);this.controls.addEventListener('change',()=>this.render());
   this.scene.add(new T.HemisphereLight(0xffffff,0x5c4631,0.9));const light=new T.DirectionalLight(0xffffff,0.65);light.position.set(100,-200,500);this.scene.add(light);
   this.group=new T.Group();this.scene.add(this.group);new ResizeObserver(()=>this.resize()).observe(container);this.resize();
+  this.renderer.domElement.addEventListener('pointerup',e=>{if(!this.regionPicking||!this.onRegionPick)return;const rect=this.renderer.domElement.getBoundingClientRect(),ray=new T.Raycaster();ray.setFromCamera(new T.Vector2((e.clientX-rect.left)/rect.width*2-1,-(e.clientY-rect.top)/rect.height*2+1),this.camera);const hit=ray.ray.intersectPlane(new T.Plane(new T.Vector3(0,0,1),0),new T.Vector3());if(hit)this.onRegionPick({x:hit.x,y:hit.y});});
  }
- clear(){this.group.traverse(o=>{o.geometry?.dispose();if(Array.isArray(o.material))o.material.forEach(m=>m.dispose());else o.material?.dispose();});this.group.clear();this.paths=null;this.model=null;this.design=null;this.designPaths=[];}
+ setRegionPicking(active,handler){this.regionPicking=!!active;this.onRegionPick=handler;if(this.controls)this.controls.enabled=!active;}
+ setLaserSelection(paths){
+  if(this.selectionOverlay){this.group.remove(this.selectionOverlay);this.selectionOverlay.geometry.dispose();this.selectionOverlay.material.dispose();this.selectionOverlay=null;}
+  if(paths.length){const T=this.T,loops=paths.map(s=>s.points),all=loops.flat(),outer=loops[0].map(p=>new T.Vector2(p.x,p.y)),holes=loops.slice(1).map(L=>L.map(p=>new T.Vector2(p.x,p.y))),positions=[];
+   for(const face of T.ShapeUtils.triangulateShape(outer,holes))for(const i of face)positions.push(all[i].x,all[i].y,.025);const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));this.selectionOverlay=new T.Mesh(geometry,new T.MeshBasicMaterial({color:0xf59e0b,transparent:true,opacity:.35,side:T.DoubleSide,depthTest:false,depthWrite:false}));this.selectionOverlay.renderOrder=14;this.group.add(this.selectionOverlay);
+  }this.render();
+ }
+ clear(){this.group.traverse(o=>{o.geometry?.dispose();if(Array.isArray(o.material))o.material.forEach(m=>m.dispose());else o.material?.dispose();});this.group.clear();this.selectionOverlay=null;this.paths=null;this.model=null;this.design=null;this.designPaths=[];}
  setTheme(theme){this.scene.background.set(theme==='dark'?'#111a25':'#e5ebf1');this.render();}
  setVisibility(model,paths,design=false){if(this.model)this.model.visible=model;if(this.paths)this.paths.visible=paths;
   if(design&&!this.design){const T=this.T,positions=designSegments(this.designPaths||[]);this.design=new T.Group();
