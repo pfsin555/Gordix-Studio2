@@ -22,3 +22,7 @@ export function toolCompatible(tool,mode){return mode==='laser'?tool.type==='las
 export function toolForMode(tools,mode,preferred){
  if(mode==='laser')return {id:'laser-pen',type:'laser',diameter:0,angle:90};return tools.find(t=>t.id===preferred&&toolCompatible(t,mode))||tools.find(t=>toolCompatible(t,mode));
 }
+
+// Profile defaults follow stock until depth is edited explicitly.
+export function defaultCutDepth(config,thickness){return machineConfig({...config,...(['inner','outer'].includes(config.mode)?{depth:thickness,depthFromStock:true}:{depthFromStock:false})});}
+export function updateStockDepth(items,thickness){for(const item of items){if(item.config?.depthFromStock&&['inner','outer'].includes(item.config.mode))item.config.depth=thickness;if(item.members)updateStockDepth(item.members,thickness);}}

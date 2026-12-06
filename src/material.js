@@ -96,10 +96,11 @@ function shapes(tree){const out=[];function visit(node){for(const child of node.
   if(!child.IsHole()){const conv=L=>L.map(p=>({x:p.X/SCALE,y:p.Y/SCALE}));out.push({outer:conv(child.Contour()),holes:child.Childs().filter(n=>n.IsHole()).map(n=>conv(n.Contour()))});}visit(child);
  }}visit(tree);return out;
 }
-export function materialSections(plan){
- return materialFromCuts(plan.stock,prepareCuts(plan));
+export function materialSections(plan,onProgress=()=>{}){
+ onProgress(0);return materialFromCuts(plan.stock,prepareCuts(plan),[],onProgress);
 }
-export function materialFromCuts(stock,cuts,masks=[]){
+export function materialFromCuts(stock,cuts,masks=[],onProgress=()=>{}){
+ onProgress(0.05);
  const C=globalThis.ClipperLib,index=envelopeIndex(cuts,masks),bottom=-stock.thickness;
  const vertical=cuts.filter(c=>c.kind==='flat'||c.kind==='ball').map(c=>c.kind==='ball'?{...c,kind:'flat',a:{...c.a,z:c.a.z+c.r},b:{...c.b,z:c.b.z+c.r}}:c).filter(c=>Math.min(c.a.z,c.b.z)<0),vIndex=envelopeIndex(vertical,masks);
  const curved=cuts.some(c=>c.kind!=='flat'),maxDepth=Math.min(stock.thickness,cuts.reduce((d,c)=>Math.max(d,-c.a.z,-c.b.z),0)),tolerance=cuts.reduce((v,c)=>Math.min(v,c.r/35),0.04);
@@ -109,11 +110,11 @@ export function materialFromCuts(stock,cuts,masks=[]){
  const {width:w,height:h}=stock,stockPath=[[{X:Math.round(-w/2*SCALE),Y:Math.round(-h/2*SCALE)},{X:Math.round(w/2*SCALE),Y:Math.round(-h/2*SCALE)},{X:Math.round(w/2*SCALE),Y:Math.round(h/2*SCALE)},{X:Math.round(-w/2*SCALE),Y:Math.round(h/2*SCALE)}]];
  const groups=new Map();for(const c of cuts){const id=c.maskId??-1;if(!groups.has(id))groups.set(id,[]);groups.get(id).push(c);}
  function section(d){const all=[];for(const [id,group]of groups){const raw=rawSection(group,d,tolerance),mask=masks[id];if(!mask)all.push(...raw);else all.push(...boolean(raw,mask.loops.map(loop=>loop.map(p=>({X:Math.round(p.x*SCALE),Y:Math.round(p.y*SCALE)}))),mask.outside?C.ClipType.ctDifference:C.ClipType.ctIntersection));}return union(all);}
- const sections=depths.map(section),surfaces=[],walls=[],wallKeys=new Set();let points=0;
+ const sections=depths.map((d,i)=>{const result=section(d);onProgress(0.1+0.45*(i+1)/depths.length);return result;}),surfaces=[],walls=[],wallKeys=new Set();let points=0;
  const key=p=>Math.round(p.x*SCALE)+','+Math.round(p.y*SCALE),setOf=loops=>new Set(loops.flat().map(p=>p.X+','+p.Y));
  const stockFaces=shapes(boolean(stockPath,sections[0]||[],C.ClipType.ctDifference,true));
  for(let i=1;i<depths.length;i++){
-  const prev=sections[i-1],next=sections[i],lo=depths[i-1],hi=depths[i],prevSet=setOf(prev),nextSet=setOf(next);
+  onProgress(0.55+0.2*i/depths.length);const prev=sections[i-1],next=sections[i],lo=depths[i-1],hi=depths[i],prevSet=setOf(prev),nextSet=setOf(next);
   for(const shape of shapes(boolean(prev,next,C.ClipType.ctDifference,true))){
    const height=p=>{let z=Math.max(-hi,Math.min(-lo,heightAt(index,p.x,p.y,bottom))),v=heightAt(vIndex,p.x,p.y,bottom);if(v>=-lo-0.001&&prevSet.has(key(p)))z=-lo;else if(v>=-hi-0.001&&nextSet.has(key(p)))z=-hi;return {...p,z};};
    const outer=shape.outer.map(height),holes=shape.holes.map(L=>L.map(height));points+=outer.length+holes.reduce((s,L)=>s+L.length,0);if(points>350000)throw Error('previewTooComplex');surfaces.push({outer,holes,lo,hi});
@@ -121,7 +122,7 @@ export function materialFromCuts(stock,cuts,masks=[]){
  }
  // Only genuine vertical cutter discontinuities create walls. Curved tool surfaces remain smooth.
  const e=Math.max(0.006,tolerance*2.5);
- for(const section of sections)for(const loop of section)for(let i=0;i<loop.length;i++){
+ let completedSections=0;for(const section of sections){onProgress(0.75+0.2*completedSections++/sections.length);for(const loop of section)for(let i=0;i<loop.length;i++){
   const a={x:loop[i].X/SCALE,y:loop[i].Y/SCALE},b={x:loop[(i+1)%loop.length].X/SCALE,y:loop[(i+1)%loop.length].Y/SCALE},length=Math.hypot(b.x-a.x,b.y-a.y);if(length<1e-7)continue;
   const nx=-(b.y-a.y)/length,ny=(b.x-a.x)/length,mx=(a.x+b.x)/2,my=(a.y+b.y)/2;
   const vi=heightAt(vIndex,mx+nx*e,my+ny*e,bottom),vo=heightAt(vIndex,mx-nx*e,my-ny*e,bottom);if(vi>=vo-0.01)continue;
@@ -129,6 +130,7 @@ export function materialFromCuts(stock,cuts,masks=[]){
   if(Math.max(za.top-za.bottom,zb.top-zb.bottom)<0.01)continue;
   const k=[key(a),key(b),za.top.toFixed(3),za.bottom.toFixed(3),zb.top.toFixed(3),zb.bottom.toFixed(3)].join('/');if(wallKeys.has(k))continue;wallKeys.add(k);walls.push({a,b,za,zb});
  }
+ }
  const deepest=section(Math.max(0,stock.thickness-1e-5)),bottomFaces=shapes(boolean(stockPath,deepest,C.ClipType.ctDifference,true));
- return {kind:'contours',surfaces,walls,stockFaces,bottomFaces,curved,cuts,masks,cell:tolerance,stock};
+ onProgress(1);return {kind:'contours',surfaces,walls,stockFaces,bottomFaces,curved,cuts,masks,cell:tolerance,stock};
 }

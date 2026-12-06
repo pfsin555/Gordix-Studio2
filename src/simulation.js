@@ -1,8 +1,8 @@
 // Material removal uses the same arcs/lines as the postprocessor.
 import {linearMoves} from './arcs.js';
 import {materialSections} from './material.js';
-export function simulate(plan,resolution){
- if(resolution===undefined)return materialSections(plan);
+export function simulate(plan,resolution,onProgress=()=>{}){
+ if(resolution===undefined)return materialSections(plan,onProgress);
  const {width,height,thickness}=plan.stock,cell=Math.max(width,height)/resolution;
  const nx=Math.max(2,Math.ceil(width/cell)),ny=Math.max(2,Math.ceil(height/cell)),dx=width/nx,dy=height/ny;
  const heights=new Float32Array((nx+1)*(ny+1));let samples=0;

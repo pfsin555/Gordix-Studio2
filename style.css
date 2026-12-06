@@ -20,10 +20,12 @@
 
 .metrics{grid-template-columns:repeat(3,minmax(0,1fr))}@media(max-width:1100px){.metrics{grid-template-columns:repeat(3,minmax(0,1fr))}}
 
-.brandmark svg{width:100%;height:100%;display:block}.brandmark{padding:4px;background:transparent;color:var(--accent)}.group-actions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}.group-actions button{padding:7px 2px;font-size:11px;gap:3px;white-space:nowrap}.group-actions .ui-icon{width:15px;height:15px}#imageImportDialog output{float:right;font-variant-numeric:tabular-nums}
+.brandmark svg{width:100%;height:100%;display:block}.brandmark{padding:4px;background:transparent;color:var(--accent)}.group-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.group-actions button{padding:7px 2px;font-size:11px;gap:3px;white-space:nowrap}.group-actions .ui-icon{width:15px;height:15px}#imageImportDialog output{float:right;font-variant-numeric:tabular-nums}
 
 .import-modes{display:flex;flex-wrap:wrap;gap:8px 18px}.import-modes label{white-space:nowrap}#importOperations{grid-column:1/-1}.import-warning{color:#dc2626!important;font-weight:600}#importVOptions{grid-column:1/-1}
 
 :root{--v-color:#dc2626;--v-tint:#dc262615;--pocket-color:#2563eb;--pocket-tint:#2563eb15}[data-theme=dark]{--v-color:#ff7777;--v-tint:#ef444425;--pocket-color:#77aaff;--pocket-tint:#3b82f625}.import-modes label{padding:7px 10px;border:1px solid var(--line);border-radius:7px;margin:0;cursor:pointer}.import-modes label:has([data-import-mode=vcarve]){color:var(--v-color)}.import-modes label:has([data-import-mode=pocket]){color:var(--pocket-color)}.import-modes [data-import-mode=vcarve]{accent-color:var(--v-color)}.import-modes [data-import-mode=pocket]{accent-color:var(--pocket-color)}.import-modes label:has([data-import-mode=vcarve]:checked){background:var(--v-tint);border-color:var(--v-color)}.import-modes label:has([data-import-mode=pocket]:checked){background:var(--pocket-tint);border-color:var(--pocket-color)}select[data-mode=vcarve],#vPolarity,#importVPolarity{color:var(--v-color);border-color:var(--v-color);background:var(--v-tint)}select[data-mode=pocket]{color:var(--pocket-color);border-color:var(--pocket-color);background:var(--pocket-tint)}option[value=vcarve]{color:var(--v-color)}option[value=pocket]{color:var(--pocket-color)}
 
 #laserPick[aria-pressed=true]{background:#f59e0b22;color:#b66b08;border-color:#f59e0b}.laser-region-area{pointer-events:none}#laserRegionLabel{min-height:1.5em}
+
+.preview-progress{display:flex;align-items:center;gap:8px;margin:10px 0;font-variant-numeric:tabular-nums}.preview-progress[hidden]{display:none}.preview-progress progress{width:100%;accent-color:var(--accent)}.preview-progress output{min-width:4ch;text-align:right}

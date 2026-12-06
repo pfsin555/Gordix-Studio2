@@ -10,9 +10,9 @@ test('standalone HTML contains all runtime code, styles and help without externa
  assert(!/^\s*(?:import|export)\s/m.test(output.worker));
 });
 test('embedded classic worker computes toolpaths and removal with no module fetches',()=>{
- let response;const context=vm.createContext({navigator:{userAgent:'test'},postMessage:value=>response=value,console});context.self=context;
- vm.runInContext(output.worker,context,{timeout:10000});context.input={id:9,project:{stock:{width:100,height:100,thickness:10},items:[{id:'p',name:'Wide V',paths:[{closed:true,points:[{x:-30,y:-30},{x:30,y:-30},{x:30,y:30},{x:-30,y:30}]}],config:{mode:'vcarve',diameter:6,depth:2,stepdown:3,feed:1200,stepover:25,tolerance:0.15,angle:90,strategy:'offset',safeZ:90,plunge:999,spindle:24000}}]}};
+ let response;const updates=[];const context=vm.createContext({navigator:{userAgent:'test'},postMessage:value=>{response=value;if(value.phase)updates.push(value);},console});context.self=context;
+ vm.runInContext(output.worker,context,{timeout:10000});context.input={id:9,progress:true,project:{stock:{width:100,height:100,thickness:10},items:[{id:'p',name:'Wide V',paths:[{closed:true,points:[{x:-30,y:-30},{x:30,y:-30},{x:30,y:30},{x:-30,y:30}]}],config:{mode:'vcarve',diameter:6,depth:2,stepdown:3,feed:1200,stepover:25,tolerance:0.15,angle:90,strategy:'offset',safeZ:90,plunge:999,spindle:24000}}]}};
  vm.runInContext('self.onmessage({data:input})',context,{timeout:20000});assert(!response.error,response.error);assert.equal(response.id,9);assert(response.plan.moves.length>0);assert(response.simulation.kind==='contours'&&response.simulation.surfaces.length>0);assert(response.plan.operations.every(op=>op.config.safeZ===2&&op.config.plunge===250&&!('spindle' in op.config)));
- assert.equal(response.simulation.mode,'fast');const original=JSON.stringify(response.plan);context.input={id:10,plan:response.plan,previewMode:'actual'};
+ assert.equal(response.simulation.mode,'actual');assert(updates.some(p=>p.phase==='planning')&&updates.some(p=>p.phase==='preview'));assert(updates.length>5);assert(updates.every((p,i)=>p.id===9&&p.progress>=0&&p.progress<=96&&(!i||p.progress>updates[i-1].progress)));const original=JSON.stringify(response.plan);context.input={id:10,plan:response.plan,previewMode:'actual'};
  vm.runInContext('self.onmessage({data:input})',context,{timeout:20000});assert(!response.error,response.error);assert.equal(response.simulation.mode,'actual');assert.equal(JSON.stringify(response.plan),original,'display mode must reuse the unchanged plan');
 });

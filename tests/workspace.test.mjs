@@ -58,3 +58,11 @@ test('all three languages cover interface strings, placeholders and machining fa
  setLanguage('en');assert.equal(t('toolLibrary'),'Tools');assert.equal(t('toolLibraryTitle'),'Tool library');assert.match(localizeError('Part 的刀具掃掠範圍超出板材，請調整位置或板材尺寸。'),/Part:.*outside the stock/);assert.match(localizeError('加工參數 depth 必須介於 0.01 與 10。'),/Maximum depth mm/);
  setLanguage('ja');assert.equal(t('newProject'),'新規');assert.equal(t('newProjectTitle'),'新規プロジェクト');setLanguage('zh');
 });
+
+ test('profile default depth follows stock, preserves manual depths and persists through .gx',async()=>{
+ const {defaultCutDepth,updateStockDepth}=await import('../src/config.js');
+ const p=newProject();p.items=[{id:'a',name:'Profile',geometry:shapeGeometry('rect'),x:0,y:0,width:20,height:20,rotation:0,config:defaultCutDepth({...DEFAULT_CONFIG,mode:'inner'},12)}];
+ assert.equal(p.items[0].config.depth,12);const saved=readProject(JSON.parse(JSON.stringify(p)));updateStockDepth(saved.items,25);assert.equal(saved.items[0].config.depth,25);
+ saved.items[0].config.depth=4;saved.items[0].config.depthFromStock=false;updateStockDepth(saved.items,10);assert.equal(saved.items[0].config.depth,4);
+ const members=[{config:defaultCutDepth({...DEFAULT_CONFIG,mode:'outer'},12)},{config:defaultCutDepth({...DEFAULT_CONFIG,mode:'pocket'},12)}];updateStockDepth([{members}],20);assert.equal(members[0].config.depth,20);assert.equal(members[1].config.depth,3);
+ });

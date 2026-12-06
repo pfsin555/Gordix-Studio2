@@ -127,9 +127,10 @@ function validateConfig(c,stock){
  if(!['raster','offset'].includes(c.strategy))throw Error('未知槽加工策略。');
  if(c.useTabs&&['outer','inner'].includes(c.mode)&&(!Number.isFinite(c.tabWidth)||c.tabWidth<3||c.tabWidth>8||!Number.isFinite(c.tabHeight)||c.tabHeight<2||c.tabHeight>6))throw Error('invalidTabs');
 }
-export function planProject(project){
+export function planProject(project,onProgress=()=>{}){
  validateStock(project.stock);const operations=[],warnings=[];let totalPoints=0;
- for(const item of project.items.filter(i=>i.enabled!==false)){
+ let completedItems=0;const activeItems=project.items.filter(i=>i.enabled!==false);onProgress(0);
+ for(const item of activeItems){onProgress(0.6*completedItems++/Math.max(1,activeItems.length));
   const c=machineConfig({...item.config,useArcs:project.useArcs===true});validateConfig(c,project.stock);const closed=[],open=[];
   for(const shape of item.paths){if(shape.points.length<2)continue;
    for(const p of shape.points){if(!Number.isFinite(p.x)||!Number.isFinite(p.y)||Math.abs(p.x)>10000||Math.abs(p.y)>10000)throw Error('圖形座標無效。');}
@@ -178,11 +179,11 @@ export function planProject(project){
  if(!operations.length)throw Error('請先加入要加工的物件。');
  // V-carve first, line engraving next, then pockets, internal holes and release cuts.
  const rank={laser:-1,vcarve:0,engrave:1,pocket:2,inner:3,outer:4};operations.sort((a,b)=>rank[a.config.mode]-rank[b.config.mode]);if(project.optimizeTravel!==false){const ordered=orderMachiningOperations(operations,toolKey,project.splitOperations===true);operations.splice(0,operations.length,...ordered);}
- const moves=[];let at={x:0,y:0,z:MACHINE.safeZ},cutLength=0,rapidLength=0,seconds=0;
+ onProgress(0.65);const moves=[];let at={x:0,y:0,z:MACHINE.safeZ},cutLength=0,rapidLength=0,seconds=0;
  function move(p,rapid,feed,op,footer=false){const d=Math.hypot(p.x-at.x,p.y-at.y,p.z-at.z);if(d<EPS)return;
   const laser=operations[op].config.mode==='laser',actualFeed=rapid?rapidFeed(at,p):feed;moves.push({from:at,to:p,rapid,feed:actualFeed,op,...(laser?{laser:true,power:rapid?0:p.power||0}:{}),...(footer?{footer:true}:{})});if(rapid)rapidLength+=d;else cutLength+=d;seconds+=d/actualFeed*60;at=p;}
  for(let oi=0;oi<operations.length;oi++){
-  const op=operations[oi],c=op.config;let maxDepth=0;for(const s of op.strokes)for(const p of s.points)maxDepth=Math.max(maxDepth,Math.abs(p.z??-c.depth));maxDepth ||= c.depth;
+  onProgress(0.65+0.25*oi/operations.length);const op=operations[oi],c=op.config;let maxDepth=0;for(const s of op.strokes)for(const p of s.points)maxDepth=Math.max(maxDepth,Math.abs(p.z??-c.depth));maxDepth ||= c.depth;
   if(c.mode==='laser'){
    for(const stroke of op.strokes){
     const pts=stroke.closed?[...stroke.points,stroke.points[0]]:stroke.points,first=pts[0];
@@ -218,9 +219,9 @@ export function planProject(project){
   if(!gates.has(oi))gates.set(oi,containmentGate(offset(op.centerRegion,op.config.mode==='outer'?-0.0002:0.0002),op.config.mode==='outer'));
   return gates.get(oi)(a,b);
  }
- const optimized=project.useArcs===true?fitArcs(simplifyMoves(fitArcs(moves),operations,permitted)):simplifyMoves(moves,operations,permitted);cutLength=0;rapidLength=0;seconds=0;
+ onProgress(0.92);const optimized=project.useArcs===true?fitArcs(simplifyMoves(fitArcs(moves),operations,permitted)):simplifyMoves(moves,operations,permitted);cutLength=0;rapidLength=0;seconds=0;
  for(const m of optimized){const length=moveLength(m);if(m.rapid)rapidLength+=length;else cutLength+=length;seconds+=length/m.feed*60;}
- return {stock:project.stock,splitOperations:project.splitOperations===true,useArcs:project.useArcs===true,operations,moves:optimized,warnings,stats:{cutLength,rapidLength,seconds,points:totalPoints}};
+ onProgress(1);return {stock:project.stock,splitOperations:project.splitOperations===true,useArcs:project.useArcs===true,operations,moves:optimized,warnings,stats:{cutLength,rapidLength,seconds,points:totalPoints}};
 }
 export const toolKey=c=>c.mode==='laser'?'laser-pen':[c.toolId||'',c.mode==='vcarve'?'v':c.toolType||'flat',c.diameter,c.mode==='vcarve'?c.angle:0].join('|');
 export function gcode(plan){
