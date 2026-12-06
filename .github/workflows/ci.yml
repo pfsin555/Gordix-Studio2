@@ -11,6 +11,6 @@ jobs:
         with:
           node-version: '22'
       - run: npm run build
-      - run: git diff --exit-code -- index.html
+      - run: git diff --exit-code -- index.html table_conf.html
       - run: npm run check
       - run: npm test

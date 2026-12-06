@@ -1,3 +1,4 @@
+import {worktableGroup} from './worktable-model.js';
 import {envelopeIndex,heightAt} from './material.js';
 import {laserMarks} from './laser-preview.js';
 import {pathSegments,PATH_COLORS,designSegments,DESIGN_COLOR} from './path-display.js';
@@ -19,7 +20,7 @@ export class Preview{
  }
  clear(){this.group.traverse(o=>{o.geometry?.dispose();if(Array.isArray(o.material))o.material.forEach(m=>m.dispose());else o.material?.dispose();});this.group.clear();this.selectionOverlay=null;this.paths=null;this.model=null;this.design=null;this.designPaths=[];}
  setTheme(theme){this.scene.background.set(theme==='dark'?'#111a25':'#e5ebf1');this.render();}
- setVisibility(model,paths,design=false){if(this.model)this.model.visible=model;if(this.paths)this.paths.visible=paths;
+ setVisibility(model,paths,design=false){if(this.tableGroup)this.tableGroup.visible=model;if(this.model)this.model.visible=model;if(this.paths)this.paths.visible=paths;
   if(design&&!this.design){const T=this.T,positions=designSegments(this.designPaths||[]);this.design=new T.Group();
    if(positions.length){const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));const lines=new T.LineSegments(geometry,new T.LineBasicMaterial({color:DESIGN_COLOR,depthTest:false,depthWrite:false,transparent:true,opacity:0.95}));lines.renderOrder=12;this.design.add(lines);}this.group.add(this.design);
   }
@@ -63,7 +64,8 @@ export class Preview{
   return model;
  }
  blank(stock,designPaths=[]){const {width:w,height:h}=stock,outer=[{x:-w/2,y:-h/2},{x:w/2,y:-h/2},{x:w/2,y:h/2},{x:-w/2,y:h/2}],shape={outer,holes:[]};this.show({stock,moves:[]},{stockFaces:[shape],bottomFaces:[shape],surfaces:[],walls:[],cuts:[],curved:false},{designPaths});}
- home(){if(!this.stock)return;const d=Math.max(this.stock.width,this.stock.height,this.stock.thickness*2);this.controls.target.set(0,0,-this.stock.thickness/3);this.camera.position.set(d*0.9,-d*1.1,d*1.2);this.controls.update();this.render();}
+ setWorktable(record,stock,fit=false){const first=!this.tableGroup,key=JSON.stringify([record,stock.thickness]);if(key!==this.tableKey){if(this.tableGroup){this.scene.remove(this.tableGroup);this.tableGroup.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});}this.tableGroup=worktableGroup(this.T,record,stock);this.scene.add(this.tableGroup);this.tableKey=key;this.tableGroup.visible=document.querySelector('#showModel')?.checked!==false;}if(fit||first)this.home();else this.render();}
+ home(){if(!this.stock)return;const table=this.tableGroup?.userData.dimensions,d=Math.max(this.stock.width,this.stock.height,this.stock.thickness*2,table?table.width+120:0,table?table.height+240:0);this.controls.target.set(0,0,-this.stock.thickness/3);this.camera.position.set(d*0.9,-d*1.1,d*1.2);this.controls.update();this.render();}
  resize(){const w=Math.max(1,this.container.clientWidth),h=Math.max(1,this.container.clientHeight);this.renderer.setSize(w,h);this.camera.aspect=w/h;this.camera.updateProjectionMatrix();this.render();}
  render(){this.renderer.render(this.scene,this.camera);}
 }

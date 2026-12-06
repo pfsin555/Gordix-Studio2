@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
+import {readFileSync} from 'node:fs';
 import {build} from '../scripts/build.mjs';
 const output=build();
 test('standalone HTML contains all runtime code, styles and help without external imports',()=>{
- assert(!/<script\b[^>]*\bsrc=/.test(output.html));assert(!/<link\b[^>]*rel="stylesheet"/.test(output.html));assert(!/href="docs\//.test(output.html));
+ const markup=output.html.replace(/<script>[\s\S]*?<\/script>/g,'');assert(!/<script\b[^>]*\bsrc=/.test(markup));assert(!/<link\b[^>]*rel="stylesheet"/.test(markup));assert(!/href="docs\//.test(output.html));
  const scripts=[...output.html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>m[1]);assert.equal(scripts.length,2);
  for(const source of scripts)new vm.Script(source);assert(output.html.includes('id="helpDialog"'));assert(output.html.includes('__GORDIX_WORKER_SOURCE__'));
  assert(!/^\s*(?:import|export)\s/m.test(output.worker));
@@ -16,3 +17,5 @@ test('embedded classic worker computes toolpaths and removal with no module fetc
  assert.equal(response.simulation.mode,'actual');assert(updates.some(p=>p.phase==='planning')&&updates.some(p=>p.phase==='preview'));assert(updates.length>5);assert(updates.every((p,i)=>p.id===9&&p.progress>=0&&p.progress<=96&&(!i||p.progress>updates[i-1].progress)));const original=JSON.stringify(response.plan);context.input={id:10,plan:response.plan,previewMode:'actual'};
  vm.runInContext('self.onmessage({data:input})',context,{timeout:20000});assert(!response.error,response.error);assert.equal(response.simulation.mode,'actual');assert.equal(JSON.stringify(response.plan),original,'display mode must reuse the unchanged plan');
 });
+
+test('settings HTML embeds exact script contents without replacement-token corruption',()=>{const table=readFileSync(new URL('../table_conf.html',import.meta.url),'utf8');const scripts=[...table.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>m[1]);assert.equal(scripts.length,4);for(const source of scripts)new vm.Script(source);const markup=table.replace(/<script>[\s\S]*?<\/script>/g,'');assert(!/<script[^>]+src=/.test(markup));assert(!markup.includes('postcssPlugin'));assert(markup.includes('id="valS"'));});

@@ -6,3 +6,5 @@
 - **clipper-lib 6.4.2**（JS port reports 6.4.2.2）— Boost Software License 1.0；Angus Johnson 2010–2017、Timo。見 `clipper-LICENSE.txt`。內含 JSBN 子集，原檔頭保留 Tom Wu 2005 聲明，完整授權見 `jsbn-LICENSE.txt`。
 
 `vendor/clipper.js` 為瀏覽器使用；相同內容的 `vendor/clipper.cjs` 僅供 Node 測試載入。
+
+- 原 Gordix-studio 的 `table_conf.html` 與共用語系頁籤收錄於 `src/table-config/`；保留量測／校正與 cfg 功能，更新桌面與角座示意。其附帶的 Tailwind CSS 瀏覽器套件亦原樣收錄，用於設定頁的既有樣式，隨輸出內嵌，沒有 CDN 請求。Tailwind CSS 為 MIT 授權。

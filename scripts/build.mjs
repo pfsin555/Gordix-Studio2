@@ -28,15 +28,18 @@ export function bundle(entry){
  visit(entry);return 'const __modules=Object.create(null);\n'+[...modules.values()].join('\n');
 }
 export function build(){
+ const escapeScript=code=>code.replace(/<\/script/gi,'<\\/script').replace(/<script/gi,'\\x3cscript').replace(/<!--/g,'\\x3c!--');
  const worker=read('vendor/clipper.js')+'\n'+bundle('src/worker.js');
- const app='globalThis.__GORDIX_WORKER_SOURCE__='+JSON.stringify(worker)+';\n'+bundle('src/app.js');
+ let table=read('src/table-config/original.html').replace('<script src="./tailwind.js"></script>',()=>'<script>'+escapeScript(read('src/table-config/tailwind.js'))+'</script>').replace('<script src="lang-tabs.js"></script>',()=>'<script>'+escapeScript(read('src/table-config/lang-tabs.js'))+'</script>');
+ table=table.replace(/<link[^>]+(?:rel="manifest"|rel="apple-touch-icon")[^>]*>/g,'').replace(/<!-- PWA Service Worker Registration -->[\s\S]*?<\/script>/,'').replace('</body>',()=>'<script>'+escapeScript(bundle('src/table-bridge.js'))+'</script></body>');
+ fs.writeFileSync(path.join(root,'table_conf.html'),table);
+ const app='globalThis.__GORDIX_TABLE_SOURCE__='+JSON.stringify(table)+';\n'+'globalThis.__GORDIX_WORKER_SOURCE__='+JSON.stringify(worker)+';\n'+bundle('src/app.js');
  const vendor=['vendor/clipper.js','vendor/three.min.js','vendor/OrbitControls.js'].map(read).join('\n').replace(/\/\/# sourceMappingURL=.*$/gm,'').replace(/[ \t]+$/gm,'');
- const escapeScript=code=>code.replace(/<\/script/gi,'<\\/script');
  const escapeHTML=text=>text.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
  const licenses=['LICENSE','docs/THIRD_PARTY.md','docs/Gordix-studio-LICENSE.txt','docs/cubiio3_test-LICENSE.txt','docs/three-LICENSE.txt','docs/clipper-LICENSE.txt','docs/jsbn-LICENSE.txt'].map(file=>file+'\n'+read(file).replace(/[ \t]+$/gm,'')).join('\n\n');
  let html=read('src/workspace.html').replace(/<link rel="stylesheet" href="style.css">/,'<style>\n'+read('style.css')+'\n</style>');
  html=html.replace(/<script\b[^>]*\bsrc="[^"]+"[^>]*><\/script>/g,'');
- html=html.replace('</body>','<template id="license-notices"><pre>'+escapeHTML(licenses)+'</pre></template>\n<script>\n'+escapeScript(vendor)+'\n</script>\n<script>\n(()=>{\n'+escapeScript(app)+'\n})();\n</script>\n</body>');
+ html=html.replace('</body>',()=>'<template id="license-notices"><pre>'+escapeHTML(licenses)+'</pre></template>\n<script>\n'+escapeScript(vendor)+'\n</script>\n<script>\n(()=>{\n'+escapeScript(app)+'\n})();\n</script>\n</body>');
  fs.writeFileSync(path.join(root,'index.html'),html);
  return {html,worker,app};
 }

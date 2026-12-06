@@ -1,3 +1,4 @@
+import {TABLE_STORAGE,defaultWorktables,validateWorktables,worktableModel} from './worktables.js';
 import {adjustedGray,grayRGBA,encodeGray,decodeGray,imageFrame,rasterContours,rasterPaths} from './laser.js';
 import {dxfPaths} from './dxf.js';
 import {vRegion} from './v-region.js';
@@ -25,7 +26,8 @@ if(!['light','dark'].includes(prefs.theme))prefs.theme='light';
 delete prefs.previewMode;
 if(!['zh','en','ja'].includes(prefs.language))prefs.language='zh';setLanguage(prefs.language);
 let library=defaultTools();try{const saved=JSON.parse(localStorage.getItem('gordix-tool-library')||'null');if(saved?.length&&saved.length<=100){const tools=saved.map(validateTool);if(tools.some(t=>t.type==='flat')&&tools.some(t=>t.type==='v'))library=tools;}}catch{}
-let state=newProject(library),history=[],future=[],plan=null,worker=null,workerBusy=false,job=0,preview=null,view='design',saveTimer,drag=null,editingTool=null,toolMessage='',generated=false;
+let tableLibrary=defaultWorktables();if(!qaMode)try{const saved=localStorage.getItem(TABLE_STORAGE);if(saved)tableLibrary=validateWorktables(JSON.parse(saved));}catch{}
+let state=newProject(library,tableLibrary),history=[],future=[],plan=null,worker=null,workerBusy=false,job=0,preview=null,view='design',saveTimer,drag=null,editingTool=null,toolMessage='',generated=false;
 let boxDrag=null,boxSelectMode=false,laserPickMode=false;
 let previewTimer=null,previewRequested=false;
 let currentStatus={key:'ready',args:{},type:''};
@@ -89,6 +91,7 @@ function draw(){
 function fit(){if(view==='result'){preview?.home();return;}const {width:w,height:h}=state.stock,pad=Math.max(w,h)*0.11;$('#editor').setAttribute('viewBox',[-pad,-pad,w+2*pad,h+2*pad].join(' '));draw();}
 function renderWarnings(){const notes=plan?.warnings.map(localizeError)||[];if(!plan)for(const item of machiningItems(state.items,itemName)){if(item.enabled===false||item.config.mode!=='vcarve')continue;try{if(vRegion(item.paths.filter(s=>s.closed).map(s=>s.points),item.config.vPolarity,state.stock).large)notes.push(item.name+'：'+t('vWideWarning'));}catch{}}$('#warnings').textContent=notes.join('　');$('#warnings').hidden=!notes.length;$('#timeMetric').title=t('timeHint');}
 function render(){
+ $('#worktableSelect').value=state.tableId;const table=worktableModel(state.worktables[state.tableId],state.stock);$('#worktableDimensions').textContent=t('worktableSize',{w:table.width,h:table.height,a:table.area.width,b:table.area.height});
  $('#splitOperations').checked=state.splitOperations===true;
  $('#useArcs').checked=state.useArcs===true;
  $('#toleranceValue').textContent=Number((selected()?.config.tolerance??1).toFixed(1))+' mm';$('#boxSelect').setAttribute('aria-pressed',String(boxSelectMode));$('#groupCanvas').disabled=!!memberRef()||selectedItems().length<2;
@@ -127,7 +130,7 @@ function createDesign(geometry,nameKey,name,config={}){
 }
 function add(geometry,nameKey,name,config={}){if(state.items.length>=200)throw Error('objectLimit');const item=createDesign(geometry,nameKey,name,config);state.items.push(item);selectIds([item.id]);return item;}
 function setView(next){view=next;$('#boxSelect').hidden=next!=='design';$('#groupCanvas').hidden=next!=='design';$('#designView').hidden=next!=='design';$('#resultView').hidden=next!=='result';$('#designTab').setAttribute('aria-selected',String(next==='design'));$('#resultTab').setAttribute('aria-selected',String(next==='result'));
- if(next==='result'){try{if(!preview)preview=new Preview($('#three'));if(!plan)preview.blank(state.stock,state.items.flatMap(worldPaths));preview.setTheme(prefs.theme);preview.resize();updateLaserPreview();}catch(e){status('previewError',{error:localizeError(e.message)},'error');}}
+ if(next==='result'){try{if(!preview)preview=new Preview($('#three'));if(!plan)preview.blank(state.stock,state.items.flatMap(worldPaths));preview.setTheme(prefs.theme);preview.resize();updateWorktable();updateLaserPreview();}catch(e){status('previewError',{error:localizeError(e.message)},'error');}}
 }
 function preferences(){setLanguage(prefs.language);document.documentElement.dataset.theme=prefs.theme;translateDOM();$('#lightTheme').setAttribute('aria-pressed',String(prefs.theme==='light'));$('#darkTheme').setAttribute('aria-pressed',String(prefs.theme==='dark'));$('#language').value=prefs.language;preview?.setTheme(prefs.theme);render();renderTools();updateStatus();try{if(!qaMode)localStorage.setItem('gordix-preferences',JSON.stringify(prefs));}catch{}}
 $('#lightTheme').onclick=()=>{prefs.theme='light';preferences();};$('#darkTheme').onclick=()=>{prefs.theme='dark';preferences();};$('#language').onchange=e=>{prefs.language=e.target.value;preferences();};
@@ -218,13 +221,18 @@ $('#editor').addEventListener('wheel',e=>{e.preventDefault();const svg=$('#edito
 function updateLaserPreview(){if(!preview)return;preview.setRegionPicking(laserPickMode&&laserTarget()?.owner.config.mode==='laser',pickLaserRegion);try{preview.setLaserSelection(laserRegionRef()?.area.paths||[]);}catch{}}
 new ResizeObserver(()=>draw()).observe($('#editor'));
 $('#designTab').onclick=()=>setView('design');$('#resultTab').onclick=()=>{setView('result');if(!plan&&state.items.some(i=>i.enabled!==false))generate({automatic:true});};$('#showDesign').onchange=$('#showPaths').onchange=$('#showModel').onchange=()=>preview?.setVisibility($('#showModel').checked,$('#showPaths').checked,$('#showDesign').checked);
+function updateWorktable(fit=false){preview?.setWorktable(state.worktables[state.tableId],state.stock,fit);}
+$('#worktableSelect').onchange=e=>{checkpoint();state.tableId=Number(e.target.value);persist();updateWorktable(true);render();};
+function closeTableSettings(){ $('#tableConfigPage').hidden=true;document.body.classList.remove('table-config-open');$('#tableSettings').focus();}
+$('#tableSettings').onclick=()=>{persist();const frame=$('#tableConfigFrame');$('#tableConfigPage').hidden=false;document.body.classList.add('table-config-open');if(frame.dataset.ready==='1')frame.contentWindow.postMessage({type:'gordix-init-tables',tables:state.worktables,language:prefs.language,theme:prefs.theme},'*');else if(globalThis.__GORDIX_TABLE_SOURCE__)frame.srcdoc=globalThis.__GORDIX_TABLE_SOURCE__;else frame.src='table_conf.html'+(qaMode?'?qa=1':'');};
+window.addEventListener('message',e=>{if(e.source!==$('#tableConfigFrame').contentWindow)return;if(e.data?.type==='gordix-table-ready'){$('#tableConfigFrame').dataset.ready='1';e.source.postMessage({type:'gordix-init-tables',tables:state.worktables,language:prefs.language,theme:prefs.theme},'*');}if(e.data?.type==='gordix-close-tables')closeTableSettings();if(e.data?.type==='gordix-worktables'){try{const tables=validateWorktables(e.data.tables);if(JSON.stringify(tables)===JSON.stringify(state.worktables))return;checkpoint();state.worktables=tables;tableLibrary=tables;persist();updateWorktable();render();}catch{}}});
 function previewProgress(value){$('#previewProgress').hidden=value===null;if(value!==null){$('#previewProgressBar').value=value;$('#previewProgressValue').textContent=Math.round(value)+'%';}}
 function generate({reusePlan=false,automatic=false,showResult=true}={}){
  clearTimeout(previewTimer);previewTimer=null;previewRequested=true;previewProgress(0);
  const designPaths=state.items.flatMap(worldPaths);
  const previous=reusePlan?plan:null;if(workerBusy&&worker){worker.terminate();worker=null;}plan=null;const id=++job;try{worker ||= createPathWorker();workerBusy=true;}catch(e){previewProgress(null);status('workerError',{error:e.message},'error');return;}$('#generate').disabled=true;setButtonLabel($('#generate'),t('generating'));$('#export').disabled=true;status(previous?'buildingPreview':'planning',{},'busy');
  worker.onmessage=async({data})=>{if(data.id!==job)return;if(data.phase){previewProgress(data.progress);status(data.phase==='planning'?'planning':'buildingPreview',{},'busy');return;}if(!data.error){previewProgress(97);await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));if(data.id!==job)return;}workerBusy=false;$('#generate').disabled=false;if(data.error){previewProgress(null);plan=null;setButtonLabel($('#generate'),t('generate'));errorStatus(data.error);return;}
-  previewProgress(97);plan=data.plan;generated=true;if(showResult&&(!automatic||view==='result'))setView('result');try{preview?.show(plan,data.simulation,{preserveCamera:automatic,designPaths});updateLaserPreview();}catch(e){previewProgress(null);status('previewError',{error:localizeError(e.message)},'error');return;}
+  previewProgress(97);plan=data.plan;generated=true;if(showResult&&(!automatic||view==='result'))setView('result');try{preview?.show(plan,data.simulation,{preserveCamera:automatic,designPaths});updateWorktable();updateLaserPreview();}catch(e){previewProgress(null);status('previewError',{error:localizeError(e.message)},'error');return;}
   previewProgress(100);setButtonLabel($('#generate'),t('regenerate'));$('#export').disabled=false;$('#cutMetric').textContent=(plan.stats.cutLength/1000).toFixed(2)+' m';$('#rapidMetric').textContent=(plan.stats.rapidLength/1000).toFixed(2)+' m';$('#timeMetric').textContent=(plan.stats.seconds/60).toFixed(1)+' min';$('#resolutionMetric').textContent=data.simulation.cell.toFixed(2)+' mm';$('#warnings').hidden=false;renderWarnings();status('complete',{ops:plan.operations.length,points:plan.stats.points.toLocaleString()});
  };
  worker.onerror=e=>{workerBusy=false;previewProgress(null);worker?.terminate();worker=null;$('#generate').disabled=false;setButtonLabel($('#generate'),t('generate'));status('workerError',{error:e.message},'error');};
@@ -240,7 +248,7 @@ $('#saveProject').onclick=()=>download('design.gx',JSON.stringify(state,null,2),
 $('#projectFile').onchange=async e=>{try{const file=e.target.files[0];if(!file)return;if(file.size>20*1024*1024)throw Error('projectLarge');const p=readProject(JSON.parse(await file.text()));
  const tools=p.tools.slice();for(const existing of state.tools){const match=tools.find(t=>t.id===existing.id);if(!match)tools.push(copy(existing));else if(match.diameter!==existing.diameter||match.type!==existing.type||match.angle!==existing.angle)tools.push({...existing,id:crypto.randomUUID()});}if(tools.length>100)throw Error('toolLimit');p.tools=tools;
  checkpoint();state=p;dirty();fit();render();status('opened');}catch(err){errorStatus(err instanceof SyntaxError?'invalidProject':err);}finally{e.target.value='';}};
-$('#newProject').onclick=()=>$('#confirmDialog').showModal();$('#cancelNew').onclick=()=>$('#confirmDialog').close();$('#confirmNew').onclick=()=>{checkpoint();state=newProject(state.tools);$('#confirmDialog').close();dirty();fit();render();status('created');};
+$('#newProject').onclick=()=>$('#confirmDialog').showModal();$('#cancelNew').onclick=()=>$('#confirmDialog').close();$('#confirmNew').onclick=()=>{checkpoint();state=newProject(state.tools,tableLibrary);$('#confirmDialog').close();dirty();fit();render();status('created');};
 $('#help').onclick=()=>$('#helpDialog').showModal();$('#closeHelp').onclick=()=>$('#helpDialog').close();
 function resetToolForm(){editingTool=null;toolMessage='';$('#toolForm').reset();$('#toolName').value='';$('#toolDiameter').value=3;$('#toolAngle').value=90;$('#toolAngleLabel').hidden=true;renderTools();}
 function renderTools(){
@@ -257,5 +265,5 @@ $('#toolForm').onsubmit=e=>{e.preventDefault();try{
  if(existing&&candidate.name===toolName(existing)&&candidate.type===existing.type&&candidate.diameter===existing.diameter&&candidate.angle===existing.angle)candidate.labelKey=existing.labelKey;
  const tool=validateTool(candidate);checkpoint();if(existing)state.tools=state.tools.map(t=>t.id===tool.id?tool:t);else state.tools.push(tool);for(const item of state.items.flatMap(i=>[i,...(i.members||[])]))if(item.config.toolId===tool.id)item.config=applyTool(item.config,tool);
  dirty({autoPreview:true});render();resetToolForm();if(!previewTimer)status('toolSaved');}catch(err){toolMessage=err.message;renderTools();}};
-try{const saved=qaMode?null:localStorage.getItem('gordix-studio2');if(saved){const raw=JSON.parse(saved),starter=raw.version<4&&raw.items?.length===3&&raw.items.every(i=>['demoPocket','demoV','demoOuter'].includes(i.nameKey));state=starter?newProject(library):readProject(raw);for(const tool of library)if(!state.tools.some(t=>t.id===tool.id)&&state.tools.length<100)state.tools.push(tool);status(starter?'ready':'restored');if(starter)persist();}}catch{state=newProject(library);status('ready');}
+try{const saved=qaMode?null:localStorage.getItem('gordix-studio2');if(saved){const raw=JSON.parse(saved),starter=raw.version<4&&raw.items?.length===3&&raw.items.every(i=>['demoPocket','demoV','demoOuter'].includes(i.nameKey));state=starter?newProject(library,tableLibrary):readProject(raw);for(const tool of library)if(!state.tools.some(t=>t.id===tool.id)&&state.tools.length<100)state.tools.push(tool);status(starter?'ready':'restored');if(starter)persist();}}catch{state=newProject(library,tableLibrary);status('ready');}
 preferences();fit();

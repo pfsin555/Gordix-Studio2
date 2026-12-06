@@ -149,3 +149,5 @@ Object.assign(messages,{laserImageHint:['灰階依明暗調光；匯入後可在
 
 Object.assign(messages,{previewProgress:['預覽處理進度','Preview progress','プレビュー処理状況']});
 for(const row of Object.values(messages)){row[0]=row[0].replace(/設計(?!稿)/g,'設計稿');row[1]=row[1].replace(/\bdesigns?\b/gi,m=>m[0]===m[0].toUpperCase()?'Artwork':'artwork');row[2]=row[2].replace(/デザイン|設計/g,'原稿');}
+
+Object.assign(messages,{stock:['板材與工作桌','Stock & worktable','材料と作業台'],tableSettings:['工作桌設定','Worktable setup','作業台設定'],worktable:['工作桌','Worktable','作業台'],worktableSize:['桌面 {w} × {h} · 加工範圍 {a} × {b} mm','Table {w} × {h} · Work area {a} × {b} mm','天板 {w} × {h}・加工範囲 {a} × {b} mm'],invalidWorktable:['工作桌資料無效。','Invalid worktable data.','作業台データが無効です。']});
