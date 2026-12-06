@@ -35,8 +35,9 @@ export function shapeGeometry(type,sides=6,{radius=0,width=80,height=width}={}){
   if(!Number.isInteger(sides)||sides<3||sides>32)throw Error('invalidSides');
   points=Array.from({length:sides},(_,i)=>({x:0.5+0.5*Math.cos(Math.PI/2+i*Math.PI*2/sides),y:0.5+0.5*Math.sin(Math.PI/2+i*Math.PI*2/sides)}));
  }else throw Error('invalidShape');
- if(type!=='circle'&&radius!==0)points=roundedCorners(points,radius,width,height);
- return {width:1,height:1,paths:[{points,closed:true}]};
+ const primitive=type==='circle'?null:{type,sides:type==='rect'?4:sides,radius,vertices:points.map(p=>({...p}))};
+ if(primitive)points=radius===0?points:roundedCorners(points,radius,width,height);
+ return {width:1,height:1,paths:[{points,closed:true}],...(primitive?{primitive}:{})};
 }
 // Fillets are circular in millimetres before normalizing to the editable frame.
 function roundedCorners(points,radius,width,height){
@@ -53,4 +54,27 @@ function roundedCorners(points,radius,width,height){
  }
  if(Math.hypot(out[0].x-out.at(-1).x,out[0].y-out.at(-1).y)<1e-8)out.pop();
  return out.map(p=>({x:p.x/width,y:p.y/height}));
+}
+
+export function validatePrimitive(p){
+ if(p==null)return undefined;
+ if(!['rect','polygon'].includes(p.type)||!Number.isInteger(p.sides)||p.sides<3||p.sides>32||p.type==='rect'&&p.sides!==4||!Number.isFinite(p.radius)||p.radius<0||p.radius>1220||!Array.isArray(p.vertices)||p.vertices.length!==p.sides)throw Error('invalidProject');
+ const vertices=p.vertices.map(v=>{if(!Number.isFinite(v.x)||!Number.isFinite(v.y)||Math.abs(v.x)>10||Math.abs(v.y)>10)throw Error('invalidProject');return {x:v.x,y:v.y};});
+ for(let i=0;i<vertices.length;i++){const a=vertices[i],b=vertices[(i+1)%vertices.length],c=vertices[(i+2)%vertices.length];if((b.x-a.x)*(c.y-b.y)-(b.y-a.y)*(c.x-b.x)<=1e-12)throw Error('invalidProject');}
+ return {type:p.type,sides:p.sides,radius:p.radius,vertices};
+}
+export function primitivePaths(p,width,height){return [{closed:true,points:p.radius===0?p.vertices.map(v=>({...v})):roundedCorners(p.vertices,p.radius,width,height)}];}
+export function rebuildPrimitives(item,target={}){
+ const next={...item,...target};
+ if(next.members){const members=next.members.map(m=>m.primitive?{...m,paths:primitivePaths(m.primitive,next.width,next.height)}:m);return {...next,members,geometry:{...next.geometry,paths:members.flatMap(m=>m.paths)}};}
+ const p=next.geometry?.primitive;return p?{...next,geometry:{...next.geometry,paths:primitivePaths(p,next.width,next.height)}}:next;
+}
+// Recognize native shapes saved before primitive parameters were stored.
+export function inferPrimitive(item){
+ if(item.members||item.raster||item.geometry?.paths?.length!==1||!item.geometry.paths[0].closed)return undefined;
+ const points=item.geometry.paths[0].points;if(!points.length)return undefined;const types=['rect','polygon'].includes(item.nameKey)?[item.nameKey]:item.nameKey?[]:['rect','polygon'];
+ for(const type of types)for(const n of type==='rect'?[4]:Array.from({length:30},(_,i)=>i+3)){
+  const r=type==='rect'?points[0].y:Math.hypot(points[0].x-.5,points[0].y-1)/Math.tan(Math.PI/n);
+  if(r<0||!Number.isFinite(r))continue;for(const size of [80,Math.min(item.width,item.height),1])try{const g=shapeGeometry(type,n,{radius:r*size,width:size,height:size});if(g.paths[0].points.length===points.length&&points.every((p,i)=>Math.hypot(p.x-g.paths[0].points[i].x,p.y-g.paths[0].points[i].y)<1e-7))return {...g.primitive,radius:r*Math.min(item.width,item.height)};}catch{}
+ }return undefined;
 }

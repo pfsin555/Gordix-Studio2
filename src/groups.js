@@ -1,4 +1,7 @@
+import {rebuildPrimitives} from './transforms.js';
 import {normalize,worldPaths} from './importers.js';
+function primitiveAt(item,p=item.geometry?.primitive){return p?{...copy(p),vertices:worldPaths({...item,geometry:{paths:[{closed:true,points:p.vertices}]}})[0].points}:undefined;}
+function primitiveLocal(p,f){return p?{...copy(p),vertices:local([{closed:true,points:p.vertices}],f)[0].points}:undefined;}
 function assetAt(item,asset=item.raster){return asset?{...asset,frame:worldPaths({...item,geometry:{paths:[{closed:false,points:asset.frame}]}})[0].points}:undefined;}
 function assetLocal(asset,f){return asset?{...asset,frame:local([{closed:false,points:asset.frame}],f)[0].points}:undefined;}
 const copy=x=>JSON.parse(JSON.stringify(x));
@@ -6,11 +9,11 @@ function frame(paths){const geometry=normalize(paths);let minX=Infinity,minY=Inf
 function local(paths,f){return paths.map(s=>({...s,points:s.points.map(p=>({x:(p.x-f.x)/f.width+0.5,y:(p.y-f.y)/f.height+0.5}))}));}
 export function selectionFrame(items){if(items.length===1)return items[0];return {...frame(items.flatMap(worldPaths)),id:'selection',lockAspect:true};}
 export function groupItems(items,id,name){
- const leaves=items.flatMap(item=>item.members?.map(m=>({...copy(m),raster:assetAt(item,m.raster),paths:worldPaths({...item,geometry:{paths:m.paths}})}))||[{raster:assetAt(item),id:item.id,name:item.name,nameKey:item.nameKey,suggestion:item.suggestion,config:copy(item.config),enabled:item.enabled!==false,paths:worldPaths(item)}]);
+ const leaves=items.flatMap(item=>item.members?.map(m=>({...copy(m),primitive:primitiveAt(item,m.primitive),raster:assetAt(item,m.raster),paths:worldPaths({...item,geometry:{paths:m.paths}})}))||[{primitive:primitiveAt(item),raster:assetAt(item),id:item.id,name:item.name,nameKey:item.nameKey,suggestion:item.suggestion,config:copy(item.config),enabled:item.enabled!==false,paths:worldPaths(item)}]);
  if(leaves.reduce((n,m)=>n+m.paths.reduce((sum,p)=>sum+p.points.length,0),0)>100000)throw Error('groupTooComplex');
- const f=frame(leaves.flatMap(m=>m.paths));return {...f,id,name,enabled:true,lockAspect:true,config:copy(items[0].config),members:leaves.map(m=>({...m,raster:assetLocal(m.raster,f),paths:local(m.paths,f)}))};
+ const f=frame(leaves.flatMap(m=>m.paths));return {...f,id,name,enabled:true,lockAspect:true,config:copy(items[0].config),members:leaves.map(m=>({...m,primitive:primitiveLocal(m.primitive,f),raster:assetLocal(m.raster,f),paths:local(m.paths,f)}))};
 }
-export function ungroupItem(item){return (item.members||[]).map(m=>({...frame(worldPaths({...item,geometry:{paths:m.paths}})),raster:assetLocal(assetAt(item,m.raster),frame(worldPaths({...item,geometry:{paths:m.paths}}))),id:m.id,name:m.name,nameKey:m.nameKey,suggestion:m.suggestion,enabled:m.enabled!==false,lockAspect:item.lockAspect!==false,config:copy(m.config)}));}
+export function ungroupItem(item){return (item.members||[]).map(m=>{const f=frame(worldPaths({...item,geometry:{paths:m.paths}}));return {...f,geometry:{...f.geometry,...(m.primitive?{primitive:primitiveLocal(primitiveAt(item,m.primitive),f)}:{})},raster:assetLocal(assetAt(item,m.raster),frame(worldPaths({...item,geometry:{paths:m.paths}}))),id:m.id,name:m.name,nameKey:m.nameKey,suggestion:m.suggestion,enabled:m.enabled!==false,lockAspect:item.lockAspect!==false,config:copy(m.config)};});}
 export function memberDisplay(group,member){
  let config=member.customConfig?member.config:group.config;
  if(!member.customConfig&&['outer','inner'].includes(config.mode)){const path=member.paths.find(p=>p.closed),depth=path?group.members.flatMap(m=>m.paths).filter(other=>other!==path&&other.closed&&path.points.every(p=>contains(p,other.points))).length:0;if(depth%2)config={...config,mode:config.mode==='outer'?'inner':'outer'};}
@@ -19,7 +22,7 @@ export function memberDisplay(group,member){
 export function removeMember(group,id){
  group.members=group.members.filter(m=>m.id!==id);if(!group.members.length)return false;
  const paths=group.members.flatMap(m=>m.paths),f=frame(paths),dx=(f.x-0.5)*group.width,dy=(f.y-0.5)*group.height,r=group.rotation*Math.PI/180;
- for(const m of group.members){m.paths=local(m.paths,f);m.raster=assetLocal(m.raster,f);}group.x+=dx*Math.cos(r)-dy*Math.sin(r);group.y+=dx*Math.sin(r)+dy*Math.cos(r);group.width*=f.width;group.height*=f.height;group.geometry=normalize(paths);return true;
+ for(const m of group.members){m.paths=local(m.paths,f);m.primitive=primitiveLocal(m.primitive,f);m.raster=assetLocal(m.raster,f);}group.x+=dx*Math.cos(r)-dy*Math.sin(r);group.y+=dx*Math.sin(r)+dy*Math.cos(r);group.width*=f.width;group.height*=f.height;group.geometry=normalize(paths);return true;
 }
 // Group area machining retains nested boundaries as masks, even when a hole
 // also has its own independent profile operation. Independent outer components
@@ -49,8 +52,8 @@ export function transformSelection(items,source,target){
  return items.map(item=>{
   // Uniform scaling retains the object's orientation and exact editable geometry.
   const sx=target.width/source.width,sy=target.height/source.height;
-  if(Math.abs(sx-sy)<1e-9){const dx=(item.x-source.x)*sx,dy=(item.y-source.y)*sy;return {...copy(item),x:target.x+dx*c-dy*s,y:target.y+dx*s+dy*c,width:item.width*sx,height:item.height*sy,rotation:item.rotation+target.rotation-source.rotation};}
-  const f=frame(map(worldPaths(item))),members=item.members?.map(m=>({...copy(m),paths:local(map(worldPaths({...item,geometry:{paths:m.paths}})),f)}));return {...copy(item),...f,...(members?{members}:{})};
+  if(Math.abs(sx-sy)<1e-9){const dx=(item.x-source.x)*sx,dy=(item.y-source.y)*sy;return rebuildPrimitives({...copy(item),x:target.x+dx*c-dy*s,y:target.y+dx*s+dy*c,width:item.width*sx,height:item.height*sy,rotation:item.rotation+target.rotation-source.rotation});}
+  const f=frame(map(worldPaths(item))),mapped=p=>p?primitiveLocal({...copy(p),vertices:map([{closed:true,points:primitiveAt(item,p).vertices}])[0].points},f):undefined,members=item.members?.map(m=>({...copy(m),primitive:mapped(m.primitive),paths:local(map(worldPaths({...item,geometry:{paths:m.paths}})),f)}));return rebuildPrimitives({...copy(item),...f,geometry:{...f.geometry,...(item.geometry.primitive?{primitive:mapped(item.geometry.primitive)}:{})},...(members?{members}:{})});
  });
 }
 function contains(p,loop){let hit=false;for(let i=0,j=loop.length-1;i<loop.length;j=i++){const a=loop[i],b=loop[j];if((a.y>p.y)!==(b.y>p.y)&&p.x<(b.x-a.x)*(p.y-a.y)/(b.y-a.y)+a.x)hit=!hit;}return hit;}

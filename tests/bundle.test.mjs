@@ -1,13 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
+import {gunzipSync} from 'node:zlib';
 import {readFileSync} from 'node:fs';
 import {build} from '../scripts/build.mjs';
 const output=build();
 test('standalone HTML contains all runtime code, styles and help without external imports',()=>{
  const markup=output.html.replace(/<script>[\s\S]*?<\/script>/g,'');assert(!/<script\b[^>]*\bsrc=/.test(markup));assert(!/<link\b[^>]*rel="stylesheet"/.test(markup));assert(!/href="docs\//.test(output.html));
- const scripts=[...output.html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>m[1]);assert.equal(scripts.length,2);
- for(const source of scripts)new vm.Script(source);assert(output.html.includes('id="helpDialog"'));assert(output.html.includes('__GORDIX_WORKER_SOURCE__'));
+ const scripts=[...output.html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>m[1]);assert.equal(scripts.length,1);
+ for(const source of scripts)new vm.Script(source);assert(output.html.includes('id="helpDialog"'));assert(output.runtime.includes('__GORDIX_WORKER_SOURCE__'));new vm.Script(output.runtime);
  assert(!/^\s*(?:import|export)\s/m.test(output.worker));
 });
 test('embedded classic worker computes toolpaths and removal with no module fetches',()=>{
@@ -18,4 +19,8 @@ test('embedded classic worker computes toolpaths and removal with no module fetc
  vm.runInContext('self.onmessage({data:input})',context,{timeout:20000});assert(!response.error,response.error);assert.equal(response.simulation.mode,'actual');assert.equal(JSON.stringify(response.plan),original,'display mode must reuse the unchanged plan');
 });
 
-test('settings HTML embeds exact script contents without replacement-token corruption',()=>{const table=readFileSync(new URL('../table_conf.html',import.meta.url),'utf8');const scripts=[...table.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>m[1]);assert.equal(scripts.length,4);for(const source of scripts)new vm.Script(source);const markup=table.replace(/<script>[\s\S]*?<\/script>/g,'');assert(!/<script[^>]+src=/.test(markup));assert(!markup.includes('postcssPlugin'));assert(markup.includes('id="valS"'));});
+test('settings HTML embeds exact script contents without replacement-token corruption',()=>{const table=readFileSync(new URL('../table_conf.html',import.meta.url),'utf8');const scripts=[...table.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>m[1]);assert.equal(scripts.length,3);for(const source of scripts)new vm.Script(source);const markup=table.replace(/<script>[\s\S]*?<\/script>/g,'');assert(!/<script[^>]+src=/.test(markup));assert(!markup.includes('postcssPlugin'));assert(markup.includes('id="valS"'));});
+
+test('single-file gzip payload restores the complete offline runtime without network dependencies',()=>{const encoded=output.html.match(/atob\("([A-Za-z0-9+/=]+)"\)/)[1],decoded=gunzipSync(Buffer.from(encoded,'base64')).toString('utf8');assert.equal(decoded,output.runtime);assert(Buffer.byteLength(output.html)<750*1024);assert(!output.html.includes('cdn.tailwindcss.com'));assert(!decoded.includes('cdn.tailwindcss.com'));assert(decoded.includes('__GORDIX_TABLE_SOURCE__')&&decoded.includes('__GORDIX_WORKER_SOURCE__'));});
+
+test('parameter guide is embedded locally with shared styles and no external script imports',()=>{const html=readFileSync(new URL('../params.html',import.meta.url),'utf8'),scripts=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>m[1]);assert.equal(scripts.length,3);for(const s of scripts)new vm.Script(s);const markup=html.replace(/<script>[\s\S]*?<\/script>/g,'');assert(!/<script[^>]+src=/.test(markup));assert(!/<link[^>]+rel="stylesheet"/.test(markup));assert(markup.includes('calc-material')&&markup.includes('tab-laser'));assert(output.runtime.includes('__GORDIX_GUIDE_SOURCE__'));assert(markup.includes('guideLightTheme')&&markup.includes('guideDarkTheme'));});

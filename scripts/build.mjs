@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import {gzipSync} from 'node:zlib';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 export const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
@@ -30,18 +31,22 @@ export function bundle(entry){
 export function build(){
  const escapeScript=code=>code.replace(/<\/script/gi,'<\\/script').replace(/<script/gi,'\\x3cscript').replace(/<!--/g,'\\x3c!--');
  const worker=read('vendor/clipper.js')+'\n'+bundle('src/worker.js');
- let table=read('src/table-config/original.html').replace('<script src="./tailwind.js"></script>',()=>'<script>'+escapeScript(read('src/table-config/tailwind.js'))+'</script>').replace('<script src="lang-tabs.js"></script>',()=>'<script>'+escapeScript(read('src/table-config/lang-tabs.js'))+'</script>');
+ let table=read('src/table-config/original.html').replace('<link rel="stylesheet" href="src/table-config/layout.css">',()=>'<style>'+read('src/table-config/layout.css')+'</style>').replace('<script src="lang-select.js"></script>',()=>'<script>'+escapeScript(read('src/table-config/lang-select.js'))+'</script>');
  table=table.replace(/<link[^>]+(?:rel="manifest"|rel="apple-touch-icon")[^>]*>/g,'').replace(/<!-- PWA Service Worker Registration -->[\s\S]*?<\/script>/,'').replace('</body>',()=>'<script>'+escapeScript(bundle('src/table-bridge.js'))+'</script></body>');
  fs.writeFileSync(path.join(root,'table_conf.html'),table);
- const app='globalThis.__GORDIX_TABLE_SOURCE__='+JSON.stringify(table)+';\n'+'globalThis.__GORDIX_WORKER_SOURCE__='+JSON.stringify(worker)+';\n'+bundle('src/app.js');
+ let guide=read('src/params-guide/original.html').replace('<link rel="stylesheet" href="src/params-guide/layout.css">',()=>'<style>'+read('src/table-config/layout.css')+'\n'+read('src/params-guide/layout.css')+'</style>').replace('<script src="lang-select.js"></script>',()=>'<script>'+escapeScript(read('src/table-config/lang-select.js'))+'</script>');
+ guide=guide.replace('</body>',()=>'<script>'+escapeScript(bundle('src/guide-bridge.js'))+'</script></body>');fs.writeFileSync(path.join(root,'params.html'),guide);
+ const app='globalThis.__GORDIX_GUIDE_SOURCE__='+JSON.stringify(guide)+';\n'+'globalThis.__GORDIX_TABLE_SOURCE__='+JSON.stringify(table)+';\n'+'globalThis.__GORDIX_WORKER_SOURCE__='+JSON.stringify(worker)+';\n'+bundle('src/app.js');
  const vendor=['vendor/clipper.js','vendor/three.min.js','vendor/OrbitControls.js'].map(read).join('\n').replace(/\/\/# sourceMappingURL=.*$/gm,'').replace(/[ \t]+$/gm,'');
  const escapeHTML=text=>text.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
  const licenses=['LICENSE','docs/THIRD_PARTY.md','docs/Gordix-studio-LICENSE.txt','docs/cubiio3_test-LICENSE.txt','docs/three-LICENSE.txt','docs/clipper-LICENSE.txt','docs/jsbn-LICENSE.txt'].map(file=>file+'\n'+read(file).replace(/[ \t]+$/gm,'')).join('\n\n');
  let html=read('src/workspace.html').replace(/<link rel="stylesheet" href="style.css">/,'<style>\n'+read('style.css')+'\n</style>');
  html=html.replace(/<script\b[^>]*\bsrc="[^"]+"[^>]*><\/script>/g,'');
- html=html.replace('</body>',()=>'<template id="license-notices"><pre>'+escapeHTML(licenses)+'</pre></template>\n<script>\n'+escapeScript(vendor)+'\n</script>\n<script>\n(()=>{\n'+escapeScript(app)+'\n})();\n</script>\n</body>');
+ const runtime=vendor+'\n;(()=>{\n'+app+'\n})();',archive=gzipSync(runtime,{level:9});archive[9]=255;const payload=archive.toString('base64');
+ const bootstrap='(async()=>{document.body.inert=true;try{const bytes=Uint8Array.from(atob('+JSON.stringify(payload)+'),c=>c.charCodeAt(0)),source=await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).text(),script=document.createElement("script");script.textContent=source;document.body.append(script);document.body.inert=false;}catch(error){const status=document.getElementById("status");if(status){status.textContent="載入失敗 / Loading failed / 読込失敗: "+error.message;status.className="error";}document.body.inert=false;console.error(error);}})();';
+ html=html.replace('</body>',()=>'<template id="license-notices"><pre>'+escapeHTML(licenses)+'</pre></template>\n<script>\n'+escapeScript(bootstrap)+'\n</script>\n</body>');
  fs.writeFileSync(path.join(root,'index.html'),html);
- return {html,worker,app};
+ return {html,worker,app,runtime};
 }
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url)){
  const result=build();console.log('Built standalone index.html ('+Math.round(Buffer.byteLength(result.html)/1024)+' KiB); no runtime dependencies.');
