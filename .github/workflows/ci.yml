@@ -12,6 +12,6 @@ jobs:
           node-version: '22'
       - run: npm run build
       - run: node scripts/verify-build.mjs
-      - run: git diff --exit-code -- table_conf.html params.html
+      - run: git diff --exit-code -- sw.js
       - run: npm run check
       - run: npm test
