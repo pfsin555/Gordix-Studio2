@@ -25,7 +25,7 @@ if(!['light','dark'].includes(prefs.theme))prefs.theme='light';
 delete prefs.previewMode;
 if(!['zh','en','ja'].includes(prefs.language))prefs.language='zh';setLanguage(prefs.language);
 let library=defaultTools();try{const saved=JSON.parse(localStorage.getItem('gordix-tool-library')||'null');if(saved?.length&&saved.length<=100){const tools=saved.map(validateTool);if(tools.some(t=>t.type==='flat')&&tools.some(t=>t.type==='v'))library=tools;}}catch{}
-let state=newProject(library),history=[],future=[],plan=null,worker=null,job=0,preview=null,view='design',saveTimer,drag=null,editingTool=null,toolMessage='',generated=false;
+let state=newProject(library),history=[],future=[],plan=null,worker=null,workerBusy=false,job=0,preview=null,view='design',saveTimer,drag=null,editingTool=null,toolMessage='',generated=false;
 let boxDrag=null,boxSelectMode=false,laserPickMode=false;
 let previewTimer=null,previewRequested=false;
 let currentStatus={key:'ready',args:{},type:''};
@@ -52,7 +52,7 @@ function status(key,args={},type=''){currentStatus={key,args,type};updateStatus(
 function errorStatus(error){currentStatus={raw:typeof error==='string'?error:error.message,type:'error'};updateStatus();}
 function persist(){if(qaMode)return;clearTimeout(saveTimer);saveTimer=setTimeout(()=>{try{localStorage.setItem('gordix-studio2',JSON.stringify(state));localStorage.setItem('gordix-tool-library',JSON.stringify(state.tools));}catch{status('storageError',{},'error');}},300);}
 function checkpoint(){if(liveEdit){if(fieldCheckpoint)return;fieldCheckpoint=true;}history.push(copy(state));if(history.length>40)history.shift();future=[];}
-function dirty({autoPreview=false}={}){previewProgress(null);clearTimeout(previewTimer);previewTimer=null;plan=null;generated=false;$('#export').disabled=true;$('#generate').disabled=false;setButtonLabel($('#generate'),t('generate'));if(worker){worker.terminate();worker=null;job++;}$('#warnings').hidden=true;
+function dirty({autoPreview=false}={}){previewProgress(null);clearTimeout(previewTimer);previewTimer=null;plan=null;generated=false;$('#export').disabled=true;$('#generate').disabled=false;setButtonLabel($('#generate'),t('generate'));job++;if(workerBusy&&worker){worker.terminate();worker=null;workerBusy=false;}$('#warnings').hidden=true;
  for(const id of ['cutMetric','rapidMetric','timeMetric','resolutionMetric'])$('#'+id).textContent='—';
  if(view==='result'&&!autoPreview)setView('design');status('changed');persist();
  if(autoPreview&&previewRequested&&state.items.some(i=>i.enabled!==false)){status('updatingPreview',{},'busy');previewTimer=setTimeout(()=>{previewTimer=null;generate({automatic:true,showResult:view==='result'});},180);}
@@ -222,12 +222,12 @@ function previewProgress(value){$('#previewProgress').hidden=value===null;if(val
 function generate({reusePlan=false,automatic=false,showResult=true}={}){
  clearTimeout(previewTimer);previewTimer=null;previewRequested=true;previewProgress(0);
  const designPaths=state.items.flatMap(worldPaths);
- const previous=reusePlan?plan:null;if(worker)worker.terminate();plan=null;const id=++job;try{worker=createPathWorker();}catch(e){previewProgress(null);status('workerError',{error:e.message},'error');return;}$('#generate').disabled=true;setButtonLabel($('#generate'),t('generating'));$('#export').disabled=true;status(previous?'buildingPreview':'planning',{},'busy');
- worker.onmessage=async({data})=>{if(data.id!==job)return;if(data.phase){previewProgress(data.progress);status(data.phase==='planning'?'planning':'buildingPreview',{},'busy');return;}if(!data.error){previewProgress(97);await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));if(data.id!==job)return;}worker?.terminate();worker=null;$('#generate').disabled=false;if(data.error){previewProgress(null);plan=null;setButtonLabel($('#generate'),t('generate'));errorStatus(data.error);return;}
+ const previous=reusePlan?plan:null;if(workerBusy&&worker){worker.terminate();worker=null;}plan=null;const id=++job;try{worker ||= createPathWorker();workerBusy=true;}catch(e){previewProgress(null);status('workerError',{error:e.message},'error');return;}$('#generate').disabled=true;setButtonLabel($('#generate'),t('generating'));$('#export').disabled=true;status(previous?'buildingPreview':'planning',{},'busy');
+ worker.onmessage=async({data})=>{if(data.id!==job)return;if(data.phase){previewProgress(data.progress);status(data.phase==='planning'?'planning':'buildingPreview',{},'busy');return;}if(!data.error){previewProgress(97);await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));if(data.id!==job)return;}workerBusy=false;$('#generate').disabled=false;if(data.error){previewProgress(null);plan=null;setButtonLabel($('#generate'),t('generate'));errorStatus(data.error);return;}
   previewProgress(97);plan=data.plan;generated=true;if(showResult&&(!automatic||view==='result'))setView('result');try{preview?.show(plan,data.simulation,{preserveCamera:automatic,designPaths});updateLaserPreview();}catch(e){previewProgress(null);status('previewError',{error:localizeError(e.message)},'error');return;}
   previewProgress(100);setButtonLabel($('#generate'),t('regenerate'));$('#export').disabled=false;$('#cutMetric').textContent=(plan.stats.cutLength/1000).toFixed(2)+' m';$('#rapidMetric').textContent=(plan.stats.rapidLength/1000).toFixed(2)+' m';$('#timeMetric').textContent=(plan.stats.seconds/60).toFixed(1)+' min';$('#resolutionMetric').textContent=data.simulation.cell.toFixed(2)+' mm';$('#warnings').hidden=false;renderWarnings();status('complete',{ops:plan.operations.length,points:plan.stats.points.toLocaleString()});
  };
- worker.onerror=e=>{previewProgress(null);worker?.terminate();worker=null;$('#generate').disabled=false;setButtonLabel($('#generate'),t('generate'));status('workerError',{error:e.message},'error');};
+ worker.onerror=e=>{workerBusy=false;previewProgress(null);worker?.terminate();worker=null;$('#generate').disabled=false;setButtonLabel($('#generate'),t('generate'));status('workerError',{error:e.message},'error');};
  worker.postMessage({id,progress:true,...(previous?{plan:previous}:{project:{stock:copy(state.stock),splitOperations:state.splitOperations===true,useArcs:state.useArcs===true,items:machiningItems(state.items,itemName)}})});
 }
 $('#generate').onclick=()=>generate();

@@ -132,5 +132,12 @@ export function materialFromCuts(stock,cuts,masks=[],onProgress=()=>{}){
  }
  }
  const deepest=section(Math.max(0,stock.thickness-1e-5)),bottomFaces=shapes(boolean(stockPath,deepest,C.ClipType.ctDifference,true));
- onProgress(1);return {kind:'contours',surfaces,walls,stockFaces,bottomFaces,curved,cuts,masks,cell:tolerance,stock};
+ onProgress(1);return {kind:'contours',surfaces,walls,stockFaces,bottomFaces,topCuts:sections[0]||[],bottomCuts:deepest,curved,cuts,masks,cell:tolerance,stock};
+}
+
+// Components have disjoint cutter envelopes; combine only their stock faces.
+export function combineMaterial(stock,parts){
+ const C=globalThis.ClipperLib,{width:w,height:h}=stock,outline=[[{X:-w/2*SCALE,Y:-h/2*SCALE},{X:w/2*SCALE,Y:-h/2*SCALE},{X:w/2*SCALE,Y:h/2*SCALE},{X:-w/2*SCALE,Y:h/2*SCALE}]];
+ for(const p of outline[0]){p.X=Math.round(p.X);p.Y=Math.round(p.Y);}const stockFaces=shapes(boolean(outline,union(parts.flatMap(p=>p.topCuts)),C.ClipType.ctDifference,true)),bottomFaces=shapes(boolean(outline,union(parts.flatMap(p=>p.bottomCuts)),C.ClipType.ctDifference,true));
+ return {kind:'contours',mode:'actual',stock,stockFaces,bottomFaces,parts:parts.map(({stockFaces,bottomFaces,topCuts,bottomCuts,...part})=>part),surfaces:parts.flatMap(p=>p.surfaces),walls:parts.flatMap(p=>p.walls),cuts:parts.flatMap(p=>p.cuts),masks:[],curved:parts.some(p=>p.curved),cell:Math.min(.04,...parts.map(p=>p.cell))};
 }

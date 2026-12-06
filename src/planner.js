@@ -127,11 +127,12 @@ function validateConfig(c,stock){
  if(!['raster','offset'].includes(c.strategy))throw Error('未知槽加工策略。');
  if(c.useTabs&&['outer','inner'].includes(c.mode)&&(!Number.isFinite(c.tabWidth)||c.tabWidth<3||c.tabWidth>8||!Number.isFinite(c.tabHeight)||c.tabHeight<2||c.tabHeight>6))throw Error('invalidTabs');
 }
-export function planProject(project,onProgress=()=>{}){
+export function planProject(project,onProgress=()=>{},cache=null){
  validateStock(project.stock);const operations=[],warnings=[];let totalPoints=0;
  let completedItems=0;const activeItems=project.items.filter(i=>i.enabled!==false);onProgress(0);
  for(const item of activeItems){onProgress(0.6*completedItems++/Math.max(1,activeItems.length));
-  const c=machineConfig({...item.config,useArcs:project.useArcs===true});validateConfig(c,project.stock);const closed=[],open=[];
+  const c=machineConfig({...item.config,useArcs:project.useArcs===true});validateConfig(c,project.stock);
+  const cacheKey=JSON.stringify([project.stock,item,c]),cached=cache?.get(item.id);if(cached?.key===cacheKey){totalPoints+=cached.points;if(totalPoints>500000)throw Error('路徑超過 50 萬點，請降低匯入精度或增加步距。');operations.push(cached.operation);warnings.push(...cached.warnings);continue;}const pointStart=totalPoints,warningStart=warnings.length;const closed=[],open=[];
   for(const shape of item.paths){if(shape.points.length<2)continue;
    for(const p of shape.points){if(!Number.isFinite(p.x)||!Number.isFinite(p.y)||Math.abs(p.x)>10000||Math.abs(p.y)>10000)throw Error('圖形座標無效。');}
    (shape.closed?closed:open).push(shape.points);
@@ -174,9 +175,9 @@ export function planProject(project,onProgress=()=>{}){
   for(const s of strokes)for(const p of s.points){totalPoints++;if(totalPoints>500000)throw Error('路徑超過 50 萬點，請降低匯入精度或增加步距。');
    const sweptRadius=c.mode==='vcarve'?Math.min(c.diameter/2,Math.abs(p.z??-c.depth)*Math.tan(c.angle*Math.PI/360)):c.diameter/2;if(p.x-sweptRadius<-project.stock.width/2-1e-5||p.y-sweptRadius<-project.stock.height/2-1e-5||p.x+sweptRadius>project.stock.width/2+1e-5||p.y+sweptRadius>project.stock.height/2+1e-5){throw Error(`${item.name} 的刀具掃掠範圍超出板材，請調整位置或板材尺寸。`);}}
   const centerRegion=['pocket','vcarve','inner'].includes(c.mode)?offset(loops,-c.diameter/2):c.mode==='outer'?offset(loops,c.diameter/2):[];
-  operations.push({id:item.id,name:item.name,config:c,strokes,tabs,centerRegion,previewRegion});
+  const operation={id:item.id,name:item.name,config:c,strokes,tabs,centerRegion,previewRegion,...(cache?{geometryKey:Math.random().toString(36).slice(2)}:{})};operations.push(operation);cache?.set(item.id,{key:cacheKey,operation,points:totalPoints-pointStart,warnings:warnings.slice(warningStart)});
  }
- if(!operations.length)throw Error('請先加入要加工的物件。');
+ if(cache){const ids=new Set(activeItems.map(i=>i.id));for(const id of cache.keys())if(!ids.has(id))cache.delete(id);}if(!operations.length)throw Error('請先加入要加工的物件。');
  // V-carve first, line engraving next, then pockets, internal holes and release cuts.
  const rank={laser:-1,vcarve:0,engrave:1,pocket:2,inner:3,outer:4};operations.sort((a,b)=>rank[a.config.mode]-rank[b.config.mode]);if(project.optimizeTravel!==false){const ordered=orderMachiningOperations(operations,toolKey,project.splitOperations===true);operations.splice(0,operations.length,...ordered);}
  onProgress(0.65);const moves=[];let at={x:0,y:0,z:MACHINE.safeZ},cutLength=0,rapidLength=0,seconds=0;

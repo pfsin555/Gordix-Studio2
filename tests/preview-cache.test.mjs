@@ -1,0 +1,16 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+globalThis.ClipperLib=createRequire(import.meta.url)('../vendor/clipper.cjs');
+import {planProject} from '../src/planner.js';
+import {toolPrograms} from '../src/tool-files.js';
+const code=p=>toolPrograms(p).map(f=>f.content).join('\n');
+import {simulate} from '../src/simulation.js';
+import {createPreviewCache,incrementalSimulation} from '../src/preview-cache.js';
+import {envelopeIndex,heightAt} from '../src/material.js';
+const rect=(x,y,w=24,h=20)=>({closed:true,points:[{x:x-w/2,y:y-h/2},{x:x+w/2,y:y-h/2},{x:x+w/2,y:y+h/2},{x:x-w/2,y:y+h/2}]});
+const project=()=>({stock:{width:200,height:100,thickness:12},items:[{id:'p',name:'Pocket',paths:[rect(-55,0)],config:{mode:'pocket',diameter:3,depth:2}},{id:'v',name:'V',paths:[rect(0,0)],config:{mode:'vcarve',diameter:6,angle:90,depth:2}},{id:'o',name:'Outer',paths:[rect(55,0)],config:{mode:'outer',diameter:3,depth:12}}]});
+const equivalent=(a,b)=>{const A=envelopeIndex(a.cuts),B=envelopeIndex(b.cuts);for(let x=-90;x<90;x+=3)for(let y=-40;y<40;y+=3)assert(Math.abs(heightAt(A,x,y,-12)-heightAt(B,x,y,-12))<1e-6);assert.equal(a.stockFaces.length,b.stockFaces.length);assert.equal(a.bottomFaces.length,b.bottomFaces.length);};
+test('editing one object reuses other toolpaths and material components and preserves Gcode',()=>{const p=project(),ops=new Map(),cache=createPreviewCache();let plan=planProject(p,()=>{},ops),sim=incrementalSimulation(plan,cache);assert.equal(sim.cacheStats.computedComponents,3);const first=plan.operations.find(o=>o.id==='v');p.items[0].config.stepover=60;plan=planProject(p,()=>{},ops);sim=incrementalSimulation(plan,cache);assert.equal(plan.operations.find(o=>o.id==='v'),first);assert.equal(sim.cacheStats.reusedObjects,2);assert.equal(sim.cacheStats.reusedComponents,2);assert.equal(sim.cacheStats.computedComponents,1);const fresh=planProject(p);assert.equal(code(plan),code(fresh));equivalent(sim,simulate(fresh));});
+test('overlapping cutter envelopes recompute together and deletion restores stock without stale material',()=>{const p=project(),ops=new Map(),cache=createPreviewCache();let plan=planProject(p,()=>{},ops);incrementalSimulation(plan,cache);p.items[1].paths=[rect(-45,0)];plan=planProject(p,()=>{},ops);let sim=incrementalSimulation(plan,cache);assert.equal(sim.parts.length,2);assert.equal(sim.cacheStats.computedComponents,1);equivalent(sim,simulate(plan));p.items.splice(1,1);plan=planProject(p,()=>{},ops);sim=incrementalSimulation(plan,cache);assert.equal(ops.size,2);assert.equal(cache.cuts.size,2);assert.equal(sim.parts.length,2);equivalent(sim,simulate(plan));});
+test('stock and arc changes invalidate geometry; a repeated job has no material recomputation',()=>{const p=project(),ops=new Map(),cache=createPreviewCache();let plan=planProject(p,()=>{},ops);incrementalSimulation(plan,cache);let sim=incrementalSimulation(planProject(p,()=>{},ops),cache);assert.equal(sim.cacheStats.computedComponents,0);p.stock.thickness=15;p.useArcs=true;plan=planProject(p,()=>{},ops);sim=incrementalSimulation(plan,cache);assert.equal(sim.cacheStats.reusedObjects,0);assert.equal(sim.cacheStats.computedComponents,3);assert.equal(cache.components.size,3);assert.equal(code(plan),code(planProject(p)));});
