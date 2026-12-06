@@ -1,3 +1,4 @@
+import {orderMachiningOperations} from './operation-travel.js';
 import {validLaserSettings,validateLaserRegions} from './laser-fill.js';
 import {vRegion} from './v-region.js';
 import {laserStrokes} from './laser.js';
@@ -176,7 +177,7 @@ export function planProject(project){
  }
  if(!operations.length)throw Error('請先加入要加工的物件。');
  // V-carve first, line engraving next, then pockets, internal holes and release cuts.
- const rank={laser:-1,vcarve:0,engrave:1,pocket:2,inner:3,outer:4};operations.sort((a,b)=>rank[a.config.mode]-rank[b.config.mode]);
+ const rank={laser:-1,vcarve:0,engrave:1,pocket:2,inner:3,outer:4};operations.sort((a,b)=>rank[a.config.mode]-rank[b.config.mode]);if(project.optimizeTravel!==false){const ordered=orderMachiningOperations(operations,toolKey,project.splitOperations===true);operations.splice(0,operations.length,...ordered);}
  const moves=[];let at={x:0,y:0,z:MACHINE.safeZ},cutLength=0,rapidLength=0,seconds=0;
  function move(p,rapid,feed,op,footer=false){const d=Math.hypot(p.x-at.x,p.y-at.y,p.z-at.z);if(d<EPS)return;
   const laser=operations[op].config.mode==='laser',actualFeed=rapid?rapidFeed(at,p):feed;moves.push({from:at,to:p,rapid,feed:actualFeed,op,...(laser?{laser:true,power:rapid?0:p.power||0}:{}),...(footer?{footer:true}:{})});if(rapid)rapidLength+=d;else cutLength+=d;seconds+=d/actualFeed*60;at=p;}
@@ -185,14 +186,14 @@ export function planProject(project){
   if(c.mode==='laser'){
    for(const stroke of op.strokes){
     const pts=stroke.closed?[...stroke.points,stroke.points[0]]:stroke.points,first=pts[0];
-    // Raster rows connect at Z0 with emission off. Vector contours retract.
-    if(!stroke.band||Math.abs(at.z)>EPS)move({...at,z:c.safeZ},true,0,oi);
+    // Laser contours and rows link at Z0 with emission off; file/tool changes retract.
+    if(Math.abs(at.z)>EPS)move({...at,z:c.safeZ},true,0,oi);
     move({x:first.x,y:first.y,z:at.z},true,0,oi);
     move({x:first.x,y:first.y,z:0,power:0},false,MACHINE.plunge,oi);
     for(const p of pts.slice(1))move({...p,z:0},false,stroke.feed??c.laserFeed,oi);
    }
    const end=project.splitOperations===true||oi===operations.length-1||toolKey(c)!==toolKey(operations[oi+1].config);
-   move({...at,z:c.safeZ},true,0,oi,end);if(end)move({x:0,y:0,z:c.safeZ},true,0,oi,true);continue;
+   if(end){move({...at,z:c.safeZ},true,0,oi,true);move({x:0,y:0,z:c.safeZ},true,0,oi,true);}continue;
   }
   const passes=Math.ceil(maxDepth/c.stepdown);if(passes>2000)throw Error('分層次數過多，請增加每層深度。');
   function* jobs(){if(c.mode==='pocket'){for(const s of op.strokes)for(let layer=1;layer<=passes;layer++)yield {s,layer};}else{for(let layer=1;layer<=passes;layer++)for(const s of op.strokes)yield {s,layer};}}
@@ -225,8 +226,8 @@ export const toolKey=c=>c.mode==='laser'?'laser-pen':[c.toolId||'',c.mode==='vca
 export function gcode(plan){
  if(new Set(plan.operations.map(op=>toolKey(op.config))).size>1)throw Error('splitToolPrograms');
  const f=n=>Number(n.toFixed(2)).toString(),lines=['G21','G90'];let power=0;const laser=plan.operations.some(op=>op.config.mode==='laser');if(laser)lines.push('M05');let op=-1,position={x:null,y:null,z:null},feed=null;
- for(const m of plan.moves){if(m.footer)continue;if(m.op!==op){op=m.op;const c=plan.operations[op].config;if(power){lines.push('M05');power=0;}lines.push(`(Operation ${op+1}: ${c.mode}; tool diameter ${f(c.diameter)} mm)`,`G0 Z${f(c.safeZ)} F${f(MACHINE.rapidZ)}`);
-   position={x:null,y:null,z:f(c.safeZ)};feed=f(MACHINE.rapidZ);}
+ for(const m of plan.moves){if(m.footer)continue;if(m.op!==op){const continuingLaser=laser&&op>=0;op=m.op;const c=plan.operations[op].config;if(power){lines.push('M05');power=0;}lines.push(`(Operation ${op+1}: ${c.mode}; tool diameter ${f(c.diameter)} mm)`);
+   if(!continuingLaser){lines.push(`G0 Z${f(c.safeZ)} F${f(MACHINE.rapidZ)}`);position={x:null,y:null,z:f(c.safeZ)};feed=f(MACHINE.rapidZ);}}
   if(!m.rapid&&(position.x===null||position.y===null)){lines.push(`G0 X${f(m.from.x)} Y${f(m.from.y)} F${MACHINE.rapid}`);position.x=f(m.from.x);position.y=f(m.from.y);feed=f(MACHINE.rapid);}
   if(laser){const next=!m.rapid&&m.laser&&Math.abs(m.to.z-m.from.z)<1e-7&&Math.abs(m.to.z)<1e-7?m.power||0:0;if(next!==power){lines.push(next?'M03 S'+Math.round(next):'M05');power=next;}}
   const words=[];for(const axis of ['x','y','z']){const value=f(m.to[axis]);if(position[axis]!==value){words.push(axis.toUpperCase()+value);position[axis]=value;}}

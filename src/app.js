@@ -2,7 +2,7 @@ import {adjustedGray,grayRGBA,encodeGray,decodeGray,imageFrame,rasterContours,ra
 import {dxfPaths} from './dxf.js';
 import {vRegion} from './v-region.js';
 import {importModes,importedObjects} from './import-options.js';
-import {laserAreas} from './laser.js';
+import {laserAreas,laserStrokes} from './laser.js';
 import {containsArea,laserSettings} from './laser-fill.js';
 import {setButtonLabel} from './icons.js';
 import {selectionRect,itemsInRect} from './selection.js';
@@ -12,7 +12,7 @@ import {selectionFrame,groupItems,ungroupItem,transformSelection,suggestModes,me
 import {validateStock} from './planner.js';
 import {Preview} from './preview.js';
 import {createPathWorker} from './worker-client.js';
-import {DEFAULT_CONFIG,defaultTools,validateTool,applyTool,toolForMode,toolCompatible} from './config.js';
+import {machineConfig,DEFAULT_CONFIG,defaultTools,validateTool,applyTool,toolForMode,toolCompatible} from './config.js';
 import {newProject,readProject} from './project.js';
 import {startTransform,transformAt,shapeGeometry,resizeDimensions} from './transforms.js';
 import {messages,t,setLanguage,translateDOM,localizeError} from './i18n.js';
@@ -60,7 +60,7 @@ function dirty({autoPreview=false}={}){clearTimeout(previewTimer);previewTimer=n
 function node(tag,attrs={},parent){const e=document.createElementNS(NS,tag);for(const [k,v]of Object.entries(attrs))e.setAttribute(k,v);parent?.append(e);return e;}
 const rasterURLs=new WeakMap();
 function rasterURL(asset,format=asset.format){let cache=rasterURLs.get(asset);if(!cache){cache=new Map();rasterURLs.set(asset,cache);}if(cache.has(format))return cache.get(format);const canvas=document.createElement('canvas');canvas.width=asset.width;canvas.height=asset.height;const ctx=canvas.getContext('2d'),values=decodeGray(asset);if(format!=='grayscale')for(let i=0;i<values.length;i++)values[i]=values[i]<asset.threshold?0:255;const data=ctx.createImageData(asset.width,asset.height);data.data.set(grayRGBA(values));ctx.putImageData(data,0,0);const url=canvas.toDataURL();cache.set(format,url);return url;}
-function drawRaster(item,asset,parent,config=item.config){if(!asset)return;const format=config.laserFormat||asset.format;if(format==='outline'){const paths=worldPaths({...item,geometry:{paths:rasterPaths(asset)}});node('path',{d:paths.map(s=>'M'+s.points.map(p=>p.x+','+p.y).join('L')+'Z').join(''),fill:'none',stroke:'#95633d','stroke-width':.2},parent);return;}const pts=worldPaths({...item,geometry:{paths:[{closed:false,points:asset.frame}]}})[0].points,[o,r,b]=pts;node('image',{href:rasterURL(asset,format),width:1,height:1,preserveAspectRatio:'none',transform:'matrix('+[r.x-o.x,r.y-o.y,b.x-o.x,b.y-o.y,o.x,o.y].join(' ')+')'},parent);}
+function drawRaster(item,asset,parent,config=item.config){if(!asset)return;const format=config.laserFormat||asset.format;if(format==='outline'){const paths=worldPaths({...item,geometry:{paths:rasterPaths(asset)}});node('path',{d:paths.map(s=>'M'+s.points.map(p=>p.x+','+p.y).join('L')+'Z').join(''),fill:'none',stroke:'#444444','stroke-width':.2},parent);return;}const pts=worldPaths({...item,geometry:{paths:[{closed:false,points:asset.frame}]}})[0].points,[o,r,b]=pts;node('image',{href:rasterURL(asset,format),opacity:.3,width:1,height:1,preserveAspectRatio:'none',transform:'matrix('+[r.x-o.x,r.y-o.y,b.x-o.x,b.y-o.y,o.x,o.y].join(' ')+')'},parent);}
 function draw(){
  const g=$('#drawing');g.replaceChildren();const {width:w,height:h}=state.stock;
  node('rect',{x:0,y:0,width:w,height:h,fill:'var(--board)',stroke:'var(--line)','stroke-width':0.4},g);node('rect',{width:w,height:h,fill:'url(#grid)'},g);
@@ -68,8 +68,9 @@ function draw(){
  for(const item of state.items){const group=node('g',{'data-id':item.id,opacity:item.enabled===false?0.25:1,style:'cursor:move'},art);let d='';
   for(const shape of worldPaths(item)){if(!shape.points.length)continue;d+='M'+shape.points.map(p=>p.x+','+p.y).join('L')+(shape.closed?'Z':'');}
   if(item.config.mode==='laser')drawRaster(item,item.raster,group);for(const m of item.members||[])if((m.customConfig?m.config:item.config).mode==='laser')drawRaster(item,m.raster,group,m.customConfig?m.config:item.config);const outline=['outer','inner','engrave','laser'].includes(item.config.mode);
-  node('path',{d,fill:outline?'none':selectedIds().has(item.id)&&!memberRef()?'#e9683528':'#84a7c21f','fill-rule':'evenodd',stroke:selectedIds().has(item.id)&&!memberRef()?'#e96835':'var(--object)','stroke-width':sw*1.5,'pointer-events':outline?'stroke':'all'},group);
+  node('path',{d,fill:outline?'none':selectedIds().has(item.id)&&!memberRef()?'#e9683528':'#84a7c21f','fill-rule':'evenodd',stroke:item.config.mode==='laser'?'#444444':selectedIds().has(item.id)&&!memberRef()?'#e96835':'var(--object)','stroke-width':sw*1.5,'pointer-events':outline?'stroke':'all'},group);
  }
+ for(const job of machiningItems(state.items,itemName)){if(job.enabled===false||job.config.mode!=='laser')continue;try{const strokes=laserStrokes(job,machineConfig(job.config),{geometryOnly:true}),groups=new Map();for(const stroke of strokes){const key=stroke.laserObject+'|'+stroke.laserPhase;let record=groups.get(key);if(!record){record={stroke,d:[]};groups.set(key,record);}record.d.push('M'+stroke.points.map(p=>Number(p.x.toFixed(4))+','+Number(p.y.toFixed(4))).join('L')+(stroke.closed?'Z':''));}for(const {stroke,d}of groups.values())node('path',{class:stroke.laserPhase==='fill'?'laser-fill-preview':'laser-outline-preview','data-laser-object':stroke.laserObject,'data-angle':stroke.angle,'data-spacing':stroke.spacing,d:d.join(''),fill:'none',stroke:'#444444','stroke-width':sw*(stroke.laserPhase==='fill'?1:1.2),opacity:.95,'pointer-events':'none'},art);}catch(e){errorStatus(e);}}
  for(const job of machiningItems(state.items,itemName)){if(job.enabled===false||!['vcarve','pocket'].includes(job.config.mode))continue;try{const isV=job.config.mode==='vcarve',color=isV?'#ef4444':'#3b82f6',r=vRegion(job.paths.filter(s=>s.closed).map(s=>s.points),isV?job.config.vPolarity:'concave',state.stock);node('path',{class:isV?'v-machining-area':'pocket-machining-area',d:r.loops.map(L=>'M'+L.map(p=>p.x+','+p.y).join('L')+'Z').join(''),fill:color,'fill-opacity':.48,'fill-rule':'evenodd',stroke:color,'stroke-width':sw,'pointer-events':'none'},art);}catch{}}
  if(laserPickMode||state.laserSelection)try{const ref=laserRegionRef();for(const area of currentLaserAreas()){const active=ref?.area.id===area.id,enabled=laserTarget().owner.config.laserRegions?.[area.id]?.enabled??area.enabled;node('path',{class:'laser-region-area','data-laser-area':area.id,d:area.paths.map(s=>'M'+s.points.map(p=>p.x+','+p.y).join('L')+'Z').join(''),fill:active?'#f59e0b':enabled?'#95633d':'#94a3b8','fill-opacity':active?.35:.08,'fill-rule':'evenodd',stroke:active?'#f59e0b':'#95633d','stroke-width':sw*(active?2:1),'pointer-events':'none'},art);}}catch(e){errorStatus(e);}
  const ref=memberRef();if(ref){let d='';for(const shape of worldPaths({...ref.group,geometry:{paths:ref.member.paths}}))d+='M'+shape.points.map(p=>p.x+','+p.y).join('L')+(shape.closed?'Z':'');node('path',{d,fill:'none',stroke:'#e96835','stroke-width':sw*3,'pointer-events':'none'},art);}

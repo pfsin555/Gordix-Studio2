@@ -7,6 +7,7 @@ export function validateLaserRegions(regions){
 }
 export function containsPoint(point,loop){let hit=false;for(let i=0,j=loop.length-1;i<loop.length;j=i++){const a=loop[i],b=loop[j];if((a.y>point.y)!==(b.y>point.y)&&point.x<(b.x-a.x)*(point.y-a.y)/(b.y-a.y)+a.x)hit=!hit;}return hit;}
 export function containsArea(p,paths){let hit=false;for(const s of paths)if(s.closed&&containsPoint(p,s.points))hit=!hit;return hit;}
+export function intersectFillPaths(subject,clip){const C=globalThis.ClipperLib,scale=10000,ints=paths=>paths.filter(s=>s.closed).map(s=>s.points.map(p=>({X:Math.round(p.x*scale),Y:Math.round(p.y*scale)}))),c=new C.Clipper(),out=[];c.AddPaths(ints(subject),C.PolyType.ptSubject,true);c.AddPaths(ints(clip),C.PolyType.ptClip,true);c.Execute(C.ClipType.ctIntersection,out,C.PolyFillType.pftEvenOdd,C.PolyFillType.pftEvenOdd);return out.map(L=>({closed:true,points:L.map(p=>({x:p.X/scale,y:p.Y/scale}))}));}
 export function areaFaces(paths,frame=false){
  const closed=paths.map((s,index)=>({...s,index})).filter(s=>s.closed&&s.points.length>2);if(closed.length>500)throw Error('laserRegionsComplex');
  const area=L=>Math.abs(L.reduce((sum,p,i)=>{const q=L[(i+1)%L.length];return sum+p.x*q.y-q.x*p.y;},0));
