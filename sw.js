@@ -1,5 +1,5 @@
 const PREFIX='gordix-studio2-'+new URL(self.registration.scope).pathname+'-';
-const CACHE=PREFIX+'b1d276bdc9e704c7f813';
+const CACHE=PREFIX+'b9523c03fefa90167fc3';
 const SHELL=['./','./index.html','./manifest.webmanifest','./icons/icon-192.png','./icons/icon-512.png'];
 const absolute=path=>new URL(path,self.registration.scope).href;
 self.addEventListener('install',event=>{
