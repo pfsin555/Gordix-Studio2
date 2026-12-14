@@ -3,7 +3,7 @@
   "name": "GORDIX Studio2",
   "short_name": "GORDIX",
   "lang": "zh-Hant",
-  "description": "CNC、V 雕刻與雷射／筆的設計及加工工具",
+  "description": "CNC、2.5D 浮雕、V 雕刻與雷射／筆的設計及加工工具",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
